@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <!-- Thân sách 3D màu xanh lá -->
+  <path
+    d="M11 22.5C11 19.6 12.6 17 15.1 15.6L28.8 8.3C30.8 7.2 33.2 7.2 35.2 8.3L48.9 15.6C51.4 17 53 19.6 53 22.5V41.5C53 44.4 51.4 47 48.9 48.4L35.2 55.7C33.2 56.8 30.8 56.8 28.8 55.7L15.1 48.4C12.6 47 11 44.4 11 41.5V22.5Z"
+    fill="#19A84A"
+  />
+  <!-- Phần trang sách bên phải -->
+  <path
+    d="M32 32.5L49 23.4C50.4 22.7 52 23.7 52 25.2V40.8C52 42.7 51 44.5 49.3 45.4L34.7 53.2C33.1 54 31.2 52.9 31.2 51.1V34.1C31.2 33.4 31.5 32.8 32 32.5Z"
+    fill="#FFFFFF"
+  />
+  <!-- Các đường kẻ trang sách -->
+  <path d="M34.5 38.2L49.5 30.2" stroke="#CBD5E1" stroke-width="2.2" stroke-linecap="round" />
+  <path d="M34.5 44.2L49.5 36.2" stroke="#CBD5E1" stroke-width="2.2" stroke-linecap="round" />
+  <!-- Dấu chữ V trên mặt trên cuốn sách -->
+  <path
+    d="M27.5 16.5L32.2 21.5L40.5 17"
+    stroke="#FFFFFF"
+    stroke-width="3.6"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+  />
+</svg>
