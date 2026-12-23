@@ -1,5 +1,11 @@
 # C library — Hệ thống Quản lý Thư viện
 
+![Backend](https://img.shields.io/badge/Backend-Java%2021%20%2B%20Spring%20Boot%203.5-007396?style=flat)
+![Frontend](https://img.shields.io/badge/Frontend-React%2019%20%2B%20TypeScript-61DAFB?style=flat&logo=react&logoColor=black)
+![Database](https://img.shields.io/badge/C%C6%A1%20s%E1%BB%9F%20d%E1%BB%AF%20li%E1%BB%87u-MySQL%208.4-F29111?style=flat)
+![Deploy](https://img.shields.io/badge/Tri%E1%BB%83n%20khai-Docker%20%2B%20Nginx-2496ED?style=flat)
+![License](https://img.shields.io/badge/Gi%E1%BA%A5y%20ph%C3%A9p-MIT-EAB308?style=flat)
+
 Hệ thống quản lý thư viện trường học Full-stack hỗ trợ quản lý danh mục sách, bản sao vật lý, hồ sơ bạn đọc, nghiệp vụ mượn/trả/gia hạn, tiền phạt, đặt trước sách, báo cáo thống kê và nhật ký kiểm toán.
 
 ---
@@ -22,6 +28,45 @@ Hệ thống quản lý thư viện trường học Full-stack hỗ trợ quản
 - **Đặt trước (Reservations):** Đặt giữ sách và theo dõi trạng thái xử lý.
 - **Báo cáo & Kiểm toán:** Thống kê hoạt động thư viện (`reports`) và lưu vết thao tác hệ thống (`audit-logs`).
 - **Khởi tạo dữ liệu tự động:** Flyway tự động tạo schema (`V1` → `V4`) và `DataSeeder` tạo dữ liệu mẫu ban đầu khi khởi chạy.
+
+---
+
+## Kiến trúc hệ thống
+
+```mermaid
+flowchart TB
+    subgraph CLIENT["🖥️ CLIENT LAYER (Trình duyệt / Nginx)"]
+        direction LR
+        WEB["Web App (React 19 + TypeScript)\nVite 8, Tailwind CSS 4\nGiao diện Thủ thư & Reader Portal"]
+        NGINX["Nginx Reverse Proxy\nPhục vụ SPA & chuyển tiếp /api/v1"]
+    end
+
+    subgraph BACKEND["🛡️ BACKEND API (Spring Boot 3.5.7 - Java 21)"]
+        direction TB
+        subgraph AUTH_SYS["Bảo mật & Hệ thống"]
+            direction TB
+            SEC["Auth & RBAC\nSpring Security + JWT\nBCrypt Password"]
+            SYS["System & Docs\nHealthcheck & Swagger UI"]
+        end
+        subgraph DOMAIN["Nghiệp vụ Thư viện"]
+            direction LR
+            CAT["Catalog & Inventory\nĐầu sách, Tác giả,\nThể loại, Bản sao"]
+            CIRC["Circulation & Reservations\nMượn/Trả, Tiền phạt,\nĐặt trước sách"]
+            REP["Readers, Reports & Audit\nHồ sơ bạn đọc, Thống kê,\nNhật ký kiểm toán"]
+        end
+    end
+
+    subgraph DATA["🗄️ DATA & STORAGE LAYER"]
+        direction LR
+        MYSQL[("MySQL 8.4\nSchema Flyway V1 → V4\nDữ liệu nghiệp vụ")]
+        STORAGE["File Storage & Backup\nUploads Volume & Scripts\n(backup/restore MySQL)"]
+    end
+
+    WEB -->|"HTTPS / REST API (JWT)"| NGINX
+    NGINX -->|"Proxy /api/v1"| BACKEND
+    BACKEND -->|"Spring Data JPA / Flyway"| MYSQL
+    BACKEND -->|"Đọc / Ghi tệp"| STORAGE
+```
 
 ---
 
