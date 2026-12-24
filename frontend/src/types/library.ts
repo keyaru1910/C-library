@@ -52,6 +52,51 @@ export interface CatalogBook {
   createdAt: string
 }
 
+export interface IsbnLookupResponse {
+  isbn: string
+  existsInCatalog: boolean
+  existingBook?: CatalogBook | null
+  suggestedTitle?: string | null
+  suggestedDescription?: string | null
+  suggestedAuthors: string[]
+  suggestedPublisher?: string | null
+  suggestedPublishYear?: number | null
+  source: 'CATALOG' | 'OPEN_LIBRARY' | 'GOOGLE_BOOKS' | 'NONE' | string
+}
+
+export type InventoryAuditStatus = 'IN_PROGRESS' | 'COMPLETED'
+export type AuditItemMatchStatus = 'MISSING' | 'MATCHED' | 'UNEXPECTED'
+
+export interface InventoryAuditItem {
+  id: number
+  copyId?: number | null
+  barcode: string
+  bookTitle?: string | null
+  expectedShelf?: string | null
+  matchStatus: AuditItemMatchStatus
+  scannedAt?: string | null
+  note?: string | null
+}
+
+export interface InventoryAuditSummary {
+  matchedCount: number
+  missingCount: number
+  unexpectedCount: number
+  totalExpected: number
+}
+
+export interface InventoryAudit {
+  id: number
+  auditCode: string
+  shelfLocation?: string | null
+  status: InventoryAuditStatus
+  createdByUsername: string
+  createdAt: string
+  completedAt?: string | null
+  summary: InventoryAuditSummary
+  items: InventoryAuditItem[]
+}
+
 export type CopyStatus =
   | 'AVAILABLE'
   | 'BORROWED'

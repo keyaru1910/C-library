@@ -58,4 +58,16 @@ public final class CatalogDtos {
             long availableCopies,
             LocalDateTime createdAt
     ) {}
+
+    public record IsbnLookupResponse(
+            String isbn,
+            boolean existsInCatalog,
+            CatalogBookResponse existingBook,
+            String suggestedTitle,
+            String suggestedDescription,
+            List<String> suggestedAuthors,
+            String suggestedPublisher,
+            Integer suggestedPublishYear,
+            String source
+    ) {}
 }

@@ -8,6 +8,7 @@ import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+import java.util.List;
 import java.util.Optional;
 
 public interface BookCopyRepository extends JpaRepository<BookCopy, Long> {
@@ -27,6 +28,18 @@ public interface BookCopyRepository extends JpaRepository<BookCopy, Long> {
     long countByStatus(CopyStatus status);
 
     long countByBookIdAndStatus(Long bookId, CopyStatus status);
+
+    @Query("""
+            SELECT c FROM BookCopy c
+            JOIN FETCH c.book b
+            WHERE c.status = :status
+              AND b.archived = false
+              AND (:shelfLocation IS NULL OR :shelfLocation = '' OR LOWER(COALESCE(b.shelfLocation, '')) = LOWER(:shelfLocation))
+            """)
+    List<BookCopy> findForAudit(
+            @Param("status") CopyStatus status,
+            @Param("shelfLocation") String shelfLocation
+    );
 
     @Query(
             value = """

@@ -21,6 +21,13 @@ import java.util.List;
 public class CatalogController {
 
     private final CatalogService catalogService;
+    private final IsbnLookupService isbnLookupService;
+
+    @GetMapping("/isbn/{isbn}")
+    @PreAuthorize("hasAnyRole('ADMIN', 'LIBRARIAN')")
+    public IsbnLookupResponse lookupByIsbn(@PathVariable String isbn) {
+        return isbnLookupService.lookup(isbn);
+    }
 
     @GetMapping("/books")
     public Page<CatalogBookResponse> searchBooks(

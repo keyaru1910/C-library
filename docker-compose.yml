@@ -12,7 +12,7 @@ services:
     volumes:
       - elibrary_mysql:/var/lib/mysql
     healthcheck:
-      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-p${MYSQL_ROOT_PASSWORD:-root}"]
+      test: [ "CMD", "mysqladmin", "ping", "-h", "localhost", "-p${MYSQL_ROOT_PASSWORD:-root}" ]
       interval: 5s
       timeout: 5s
       retries: 15

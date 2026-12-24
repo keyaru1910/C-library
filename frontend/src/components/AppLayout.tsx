@@ -4,6 +4,7 @@ import { useAuth } from '../context/AuthContext'
 import { getRoleLabel } from '../utils/labels'
 import {
   AuditIcon,
+  BarcodeIcon,
   BookmarkIcon,
   CatalogIcon,
   ChartIcon,
@@ -56,6 +57,11 @@ export function AppLayout() {
             to: '/circulation',
             label: 'Quầy Mượn / Trả',
             icon: CirculationIcon,
+          },
+          {
+            to: '/scanner',
+            label: 'Quét sách (Camera)',
+            icon: BarcodeIcon,
           },
         ]
       : []),

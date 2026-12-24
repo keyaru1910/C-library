@@ -9,6 +9,7 @@ import { ReaderPortalPage } from './pages/ReaderPortalPage'
 import { ReadersPage } from './pages/ReadersPage'
 import { ReportsPage } from './pages/ReportsPage'
 import { ReservationsAndFinesPage } from './pages/ReservationsAndFinesPage'
+import { ScannerDeskPage } from './pages/ScannerDeskPage'
 
 function AppRoutes() {
   const { user, isStaff, isAdminOrManagement } = useAuth()
@@ -27,7 +28,10 @@ function AppRoutes() {
     <Routes>
       <Route element={<AppLayout />}>
         {isStaff && (
-          <Route path="/circulation" element={<CirculationDeskPage />} />
+          <>
+            <Route path="/circulation" element={<CirculationDeskPage />} />
+            <Route path="/scanner" element={<ScannerDeskPage />} />
+          </>
         )}
         <Route path="/catalog" element={<CatalogPage />} />
         {(isStaff || isAdminOrManagement) && (

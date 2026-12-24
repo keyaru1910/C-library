@@ -1,0 +1,17 @@
+{
+  "name": "C library — Quản lý & Quét sách",
+  "short_name": "C library",
+  "description": "Hệ thống quản lý thư viện và quét mã vạch/QR cho thủ thư",
+  "start_url": "/scanner",
+  "display": "standalone",
+  "background_color": "#F6F7F8",
+  "theme_color": "#007A55",
+  "icons": [
+    {
+      "src": "/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
