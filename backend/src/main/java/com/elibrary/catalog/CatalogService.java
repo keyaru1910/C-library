@@ -1,8 +1,11 @@
 package com.elibrary.catalog;
 
 import com.elibrary.catalog.CatalogDtos.*;
+import com.elibrary.circulation.LoanItemRepository;
 import com.elibrary.inventory.BookCopyRepository;
 import com.elibrary.inventory.CopyStatus;
+import com.elibrary.inventory.InventoryAuditItemRepository;
+import com.elibrary.reservations.ReservationRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -25,6 +28,9 @@ public class CatalogService {
     private final CategoryRepository categoryRepository;
     private final PublisherRepository publisherRepository;
     private final BookCopyRepository bookCopyRepository;
+    private final LoanItemRepository loanItemRepository;
+    private final InventoryAuditItemRepository auditItemRepository;
+    private final ReservationRepository reservationRepository;
 
     @Transactional(readOnly = true)
     public Page<CatalogBookResponse> searchBooks(String keyword, Long categoryId, boolean includeArchived, Pageable pageable) {
@@ -46,11 +52,43 @@ public class CatalogService {
     }
 
     @Transactional
+    public void deleteBook(Long id) {
+        CatalogBook book = bookRepository.findById(id)
+                .orElseThrow(() -> new IllegalArgumentException("Không tìm thấy đầu sách #" + id));
+        if (bookCopyRepository.countByBookIdAndStatus(id, CopyStatus.BORROWED) > 0) {
+            throw new IllegalStateException("Không thể xóa đầu sách vì đang có bản sách được mượn");
+        }
+        if (loanItemRepository.existsByBookCopyBookId(id)) {
+            throw new IllegalStateException("Đầu sách đã có lịch sử mượn/trả, không thể xóa");
+        }
+        auditItemRepository.deleteByCopyBookId(id);
+        reservationRepository.deleteByBookId(id);
+        bookCopyRepository.deleteByBookId(id);
+        bookRepository.delete(book);
+    }
+
+    @Transactional
     public CatalogBookResponse updateBook(Long id, CatalogBookRequest request) {
         CatalogBook book = bookRepository.findById(id)
                 .orElseThrow(() -> new IllegalArgumentException("Không tìm thấy đầu sách #" + id));
         applyBookFields(book, request);
         return toBookResponse(bookRepository.save(book));
+    }
+
+    @Transactional
+    public void deleteBook(Long id) {
+        CatalogBook book = bookRepository.findById(id)
+                .orElseThrow(() -> new IllegalArgumentException("Không tìm thấy đầu sách #" + id));
+        if (bookCopyRepository.countByBookIdAndStatus(id, CopyStatus.BORROWED) > 0) {
+            throw new IllegalStateException("Không thể xóa đầu sách vì đang có bản sách được mượn");
+        }
+        if (loanItemRepository.existsByBookCopyBookId(id)) {
+            throw new IllegalStateException("Đầu sách đã có lịch sử mượn/trả, không thể xóa");
+        }
+        auditItemRepository.deleteByCopyBookId(id);
+        reservationRepository.deleteByBookId(id);
+        bookCopyRepository.deleteByBookId(id);
+        bookRepository.delete(book);
     }
 
     @Transactional(readOnly = true)

@@ -29,6 +29,8 @@ public interface BookCopyRepository extends JpaRepository<BookCopy, Long> {
 
     long countByBookIdAndStatus(Long bookId, CopyStatus status);
 
+    void deleteByBookId(Long bookId);
+
     @Query("""
             SELECT c FROM BookCopy c
             JOIN FETCH c.book b

@@ -50,4 +50,11 @@ public class InventoryController {
     ) {
         return inventoryService.updateStatus(id, request);
     }
+
+    @DeleteMapping("/{id}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    @PreAuthorize("hasAnyRole('ADMIN', 'LIBRARIAN')")
+    public void deleteCopy(@PathVariable Long id) {
+        inventoryService.deleteCopy(id);
+    }
 }

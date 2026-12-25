@@ -7,14 +7,12 @@ import type {
   PageResponse,
   Reader,
   ReaderType,
-  SchoolClass,
 } from '../types/library'
 import { getCardStatusBadge, getReaderTypeLabel } from '../utils/labels'
 
 export function ReadersPage() {
   const { isStaff } = useAuth()
   const [readers, setReaders] = useState<Reader[]>([])
-  const [classes, setClasses] = useState<SchoolClass[]>([])
   const [keyword, setKeyword] = useState('')
   const [message, setMessage] = useState<{
     type: 'ok' | 'err'
@@ -25,22 +23,15 @@ export function ReadersPage() {
   const [readerCode, setReaderCode] = useState('')
   const [fullName, setFullName] = useState('')
   const [readerType, setReaderType] = useState<ReaderType>('STUDENT')
-  const [classId, setClassId] = useState('')
+  const [phone, setPhone] = useState('')
   const [email, setEmail] = useState('')
-
-  const [className, setClassName] = useState('')
-  const [academicYear, setAcademicYear] = useState('2026-2027')
 
   const loadData = async (kw = keyword) => {
     try {
-      const [rData, cData] = await Promise.all([
-        api<PageResponse<Reader>>(
-          `/readers?keyword=${encodeURIComponent(kw)}&size=30`
-        ),
-        api<SchoolClass[]>('/classes'),
-      ])
+      const rData = await api<PageResponse<Reader>>(
+        `/readers?keyword=${encodeURIComponent(kw)}&size=30`
+      )
       setReaders(rData.content)
-      setClasses(cData)
     } catch (err) {
       setMessage({
         type: 'err',
@@ -53,29 +44,6 @@ export function ReadersPage() {
     void loadData('')
   }, [])
 
-  const handleCreateClass = async (e: FormEvent) => {
-    e.preventDefault()
-    setMessage(null)
-    try {
-      await api<SchoolClass>('/classes', {
-        method: 'POST',
-        body: JSON.stringify({
-          name: className.trim(),
-          academicYear: academicYear.trim(),
-          active: true,
-        }),
-      })
-      setClassName('')
-      setMessage({ type: 'ok', text: 'Đã tạo lớp học mới' })
-      await loadData()
-    } catch (err) {
-      setMessage({
-        type: 'err',
-        text: err instanceof Error ? err.message : 'Tạo lớp thất bại',
-      })
-    }
-  }
-
   const handleCreateReader = async (e: FormEvent) => {
     e.preventDefault()
     setMessage(null)
@@ -86,13 +54,15 @@ export function ReadersPage() {
           readerCode: readerCode.trim(),
           fullName: fullName.trim(),
           readerType,
-          classId: classId ? Number(classId) : null,
+          classId: null,
+          phone: phone.trim() || null,
           email: email.trim() || null,
           cardStatus: 'ACTIVE',
         }),
       })
       setReaderCode('')
       setFullName('')
+      setPhone('')
       setEmail('')
       setShowAddReader(false)
       setMessage({ type: 'ok', text: 'Đã thêm hồ sơ bạn đọc mới' })
@@ -159,36 +129,6 @@ export function ReadersPage() {
         </div>
       )}
 
-      {isStaff && (
-        <form
-          onSubmit={handleCreateClass}
-          className="ui-card p-3 flex flex-wrap gap-2 items-center"
-        >
-          <span className="text-[13px] font-semibold text-[#5B6472] mr-1">
-            Thêm lớp nhanh:
-          </span>
-          <input
-            type="text"
-            required
-            value={className}
-            onChange={(e) => setClassName(e.target.value)}
-            placeholder="Tên lớp (VD: 10A1)"
-            className="ui-input"
-          />
-          <input
-            type="text"
-            required
-            value={academicYear}
-            onChange={(e) => setAcademicYear(e.target.value)}
-            placeholder="Năm học"
-            className="ui-input w-32"
-          />
-          <button type="submit" className="ui-btn-secondary">
-            + Thêm lớp
-          </button>
-        </form>
-      )}
-
       {showAddReader && isStaff && (
         <form
           onSubmit={handleCreateReader}
@@ -219,18 +159,13 @@ export function ReadersPage() {
             <option value="TEACHER">Giáo viên</option>
             <option value="STAFF">Nhân viên</option>
           </select>
-          <select
-            value={classId}
-            onChange={(e) => setClassId(e.target.value)}
+          <input
+            type="tel"
+            value={phone}
+            onChange={(e) => setPhone(e.target.value)}
+            placeholder="Số điện thoại"
             className="ui-input"
-          >
-            <option value="">-- Chọn lớp --</option>
-            {classes.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.name} ({c.academicYear})
-              </option>
-            ))}
-          </select>
+          />
           <div className="flex gap-2">
             <input
               type="email"
@@ -253,7 +188,7 @@ export function ReadersPage() {
               <tr className="h-9">
                 <th className="px-4">Mã bạn đọc</th>
                 <th className="px-4">Họ và tên</th>
-                <th className="px-4">Đối tượng / Lớp</th>
+                <th className="px-4">Cá nhân mượn sách (Bạn đọc)</th>
                 <th className="px-4">Trạng thái thẻ</th>
               </tr>
             </thead>
@@ -265,15 +200,16 @@ export function ReadersPage() {
                   </td>
                   <td className="px-4 py-2">
                     <div className="font-semibold text-[#111827]">{r.fullName}</div>
-                    {r.email && (
-                      <div className="text-[12px] text-[#5B6472]">{r.email}</div>
+                    {(r.phone || r.email) && (
+                      <div className="text-[12px] text-[#5B6472]">
+                        {[r.phone, r.email].filter(Boolean).join(' • ')}
+                      </div>
                     )}
                   </td>
                   <td className="px-4 py-2 text-[13px] text-[#5B6472]">
                     <span className="font-medium text-[#111827]">
                       {getReaderTypeLabel(r.readerType)}
                     </span>
-                    {r.className ? ` • Lớp ${r.className}` : ''}
                   </td>
                   <td className="px-4 py-2">
                     <StatusBadge badge={getCardStatusBadge(r.cardStatus)} />

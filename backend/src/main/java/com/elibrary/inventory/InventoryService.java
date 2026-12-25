@@ -2,6 +2,7 @@ package com.elibrary.inventory;
 
 import com.elibrary.catalog.CatalogBook;
 import com.elibrary.catalog.CatalogBookRepository;
+import com.elibrary.circulation.LoanItemRepository;
 import com.elibrary.inventory.InventoryDtos.*;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
@@ -18,6 +19,8 @@ public class InventoryService {
 
     private final BookCopyRepository copyRepository;
     private final CatalogBookRepository bookRepository;
+    private final LoanItemRepository loanItemRepository;
+    private final InventoryAuditItemRepository auditItemRepository;
 
     @Transactional(readOnly = true)
     public Page<BookCopyResponse> searchCopies(Long bookId, CopyStatus status, String barcode, Pageable pageable) {
@@ -53,6 +56,20 @@ public class InventoryService {
     }
 
     @Transactional
+    public void deleteCopy(Long id) {
+        BookCopy copy = copyRepository.findById(id)
+                .orElseThrow(() -> new IllegalArgumentException("Không tìm thấy bản sách #" + id));
+        if (copy.getStatus() == CopyStatus.BORROWED) {
+            throw new IllegalStateException("Không thể xóa bản sách đang được mượn");
+        }
+        if (loanItemRepository.existsByBookCopyId(id)) {
+            throw new IllegalStateException("Bản sách đã có lịch sử mượn/trả, không thể xóa");
+        }
+        auditItemRepository.deleteByCopyId(id);
+        copyRepository.delete(copy);
+    }
+
+    @Transactional
     public BookCopyResponse updateStatus(Long id, BookCopyStatusUpdateRequest request) {
         BookCopy copy = copyRepository.findById(id)
                 .orElseThrow(() -> new IllegalArgumentException("Không tìm thấy bản sách #" + id));
@@ -61,6 +78,20 @@ public class InventoryService {
             copy.setConditionNote(request.conditionNote());
         }
         return toResponse(copyRepository.save(copy));
+    }
+
+    @Transactional
+    public void deleteCopy(Long id) {
+        BookCopy copy = copyRepository.findById(id)
+                .orElseThrow(() -> new IllegalArgumentException("Không tìm thấy bản sách #" + id));
+        if (copy.getStatus() == CopyStatus.BORROWED) {
+            throw new IllegalStateException("Không thể xóa bản sách đang được mượn");
+        }
+        if (loanItemRepository.existsByBookCopyId(id)) {
+            throw new IllegalStateException("Bản sách đã có lịch sử mượn/trả, không thể xóa");
+        }
+        auditItemRepository.deleteByCopyId(id);
+        copyRepository.delete(copy);
     }
 
     private BookCopyResponse toResponse(BookCopy copy) {

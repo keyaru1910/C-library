@@ -53,29 +53,29 @@ export function AppLayout() {
   const navItems = [
     ...(isStaff
       ? [
-          {
-            to: '/circulation',
-            label: 'Quầy Mượn / Trả',
-            icon: CirculationIcon,
-          },
-          {
-            to: '/scanner',
-            label: 'Quét sách (Camera)',
-            icon: BarcodeIcon,
-          },
-        ]
+        {
+          to: '/circulation',
+          label: 'Mượn / Trả',
+          icon: CirculationIcon,
+        },
+        {
+          to: '/scanner',
+          label: 'Quét sách (Camera)',
+          icon: BarcodeIcon,
+        },
+      ]
       : []),
     { to: '/catalog', label: 'Danh mục & Kho sách', icon: CatalogIcon },
     ...(isStaff || isAdminOrManagement
       ? [
-          { to: '/readers', label: 'Bạn đọc & Lớp học', icon: ReadersIcon },
-          {
-            to: '/reservations',
-            label: 'Đặt trước & Phạt',
-            icon: BookmarkIcon,
-          },
-          { to: '/reports', label: 'Báo cáo & Xuất CSV', icon: ChartIcon },
-        ]
+        { to: '/readers', label: 'Bạn đọc ', icon: ReadersIcon },
+        {
+          to: '/reservations',
+          label: 'Đặt trước & Phạt',
+          icon: BookmarkIcon,
+        },
+        { to: '/reports', label: 'Báo cáo & Xuất CSV', icon: ChartIcon },
+      ]
       : []),
     ...(!isStaff
       ? [{ to: '/portal', label: 'Cổng bạn đọc', icon: PortalIcon }]
@@ -122,10 +122,9 @@ export function AppLayout() {
                 key={item.to}
                 to={item.to}
                 className={({ isActive }) =>
-                  `flex items-center gap-2.5 px-4 py-2.5 text-[14px] whitespace-nowrap transition-colors border-l-[3px] ${
-                    isActive
-                      ? 'bg-[#EBF5F1] dark:bg-[#007A55]/20 border-[#007A55] text-[#007A55] font-semibold'
-                      : 'border-transparent text-[#5B6472] hover:bg-[#F6F7F8] hover:text-[#111827] font-medium'
+                  `flex items-center gap-2.5 px-4 py-2.5 text-[14px] whitespace-nowrap transition-colors border-l-[3px] ${isActive
+                    ? 'bg-[#EBF5F1] dark:bg-[#007A55]/20 border-[#007A55] text-[#007A55] font-semibold'
+                    : 'border-transparent text-[#5B6472] hover:bg-[#F6F7F8] hover:text-[#111827] font-medium'
                   }`
                 }
               >
@@ -152,9 +151,8 @@ export function AppLayout() {
               <span>{darkMode ? 'Giao diện sáng' : 'Giao diện tối'}</span>
             </span>
             <span
-              className={`w-8 h-4.5 rounded-full p-0.5 transition-colors flex items-center ${
-                darkMode ? 'bg-[#007A55] justify-end' : 'bg-[#D9DDE3] justify-start'
-              }`}
+              className={`w-8 h-4.5 rounded-full p-0.5 transition-colors flex items-center ${darkMode ? 'bg-[#007A55] justify-end' : 'bg-[#D9DDE3] justify-start'
+                }`}
             >
               <span className="w-3.5 h-3.5 rounded-full bg-white block" />
             </span>
@@ -271,10 +269,9 @@ export function AppLayout() {
               key={item.to}
               to={item.to}
               className={({ isActive }) =>
-                `flex-1 min-w-[68px] flex flex-col items-center justify-center gap-1 py-2 px-1 text-[11px] transition-colors ${
-                  isActive
-                    ? 'text-[#007A55] font-semibold bg-[#EBF5F1]/60'
-                    : 'text-[#5B6472] font-medium'
+                `flex-1 min-w-[68px] flex flex-col items-center justify-center gap-1 py-2 px-1 text-[11px] transition-colors ${isActive
+                  ? 'text-[#007A55] font-semibold bg-[#EBF5F1]/60'
+                  : 'text-[#5B6472] font-medium'
                 }`
               }
             >

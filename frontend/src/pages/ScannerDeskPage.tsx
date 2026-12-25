@@ -49,7 +49,7 @@ const COPY_STATUS_ACTIONS: { value: CopyStatus; label: string }[] = [
  * hỗ trợ Trả nhanh, Mượn nhanh và Tra cứu/Cập nhật tình trạng bản sao.
  */
 export function ScannerDeskPage() {
-  const [mode, setMode] = useState<ScannerMode>('return')
+  const [mode, setMode] = useState<ScannerMode>('isbn')
   const [manualCode, setManualCode] = useState('')
   const [busy, setBusy] = useState(false)
   const [feedback, setFeedback] = useState<{
@@ -691,10 +691,10 @@ export function ScannerDeskPage() {
       <div className="bg-white border border-[#D9DDE3] rounded-xl p-1.5 flex sm:grid sm:grid-cols-5 gap-1.5 overflow-x-auto">
         {(
           [
-            { id: 'return', label: 'Trả nhanh' },
-            { id: 'borrow', label: 'Mượn nhanh' },
+            { id: 'isbn', label: 'Thêm sách' },
             { id: 'inspect', label: 'Tra cứu ảnh' },
-            { id: 'isbn', label: 'Thêm sách 2 mặt' },
+            { id: 'borrow', label: 'Mượn nhanh' },
+            { id: 'return', label: 'Trả nhanh' },
             { id: 'audit', label: 'Kiểm kê kho' },
           ] as const
         ).map((tab) => {

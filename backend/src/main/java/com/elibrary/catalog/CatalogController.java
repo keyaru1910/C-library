@@ -69,6 +69,13 @@ public class CatalogController {
         return catalogService.updateBook(id, request);
     }
 
+    @DeleteMapping("/books/{id}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    @PreAuthorize("hasAnyRole('ADMIN', 'LIBRARIAN')")
+    public void deleteBook(@PathVariable Long id) {
+        catalogService.deleteBook(id);
+    }
+
     @GetMapping("/authors")
     public List<AuthorDto> listAuthors() {
         return catalogService.listAuthors();

@@ -9,4 +9,8 @@ public interface InventoryAuditItemRepository extends JpaRepository<InventoryAud
     List<InventoryAuditItem> findByAuditIdOrderByIdAsc(Long auditId);
 
     Optional<InventoryAuditItem> findByAuditIdAndBarcode(Long auditId, String barcode);
+
+    void deleteByCopyId(Long copyId);
+
+    void deleteByCopyBookId(Long bookId);
 }

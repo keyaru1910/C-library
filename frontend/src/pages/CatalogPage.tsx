@@ -26,6 +26,10 @@ export function CatalogPage() {
   const [newCategoryId, setNewCategoryId] = useState('')
 
   const [newBarcode, setNewBarcode] = useState('')
+  const [copyMessage, setCopyMessage] = useState<{
+    type: 'ok' | 'err'
+    text: string
+  } | null>(null)
   const [message, setMessage] = useState<{
     type: 'ok' | 'err'
     text: string
@@ -61,13 +65,16 @@ export function CatalogPage() {
 
   const openCopies = async (book: CatalogBook) => {
     setSelectedBook(book)
+    setCopyMessage(null)
     try {
-      const data = await api<PageResponse<BookCopy>>(
-        `/copies?bookId=${book.id}&size=50`
-      )
-      setCopies(data.content)
+      const [copiesData, freshBook] = await Promise.all([
+        api<PageResponse<BookCopy>>(`/copies?bookId=${book.id}&size=50`),
+        api<CatalogBook>(`/catalog/books/${book.id}`),
+      ])
+      setCopies(copiesData.content)
+      setSelectedBook(freshBook)
     } catch (err) {
-      setMessage({
+      setCopyMessage({
         type: 'err',
         text: err instanceof Error ? err.message : 'Không tải được bản sách',
       })
@@ -103,10 +110,34 @@ export function CatalogPage() {
     }
   }
 
+  const handleDeleteBook = async (book: CatalogBook) => {
+    if (
+      !window.confirm(
+        `Bạn có chắc muốn xóa đầu sách "${book.title}"? Tất cả bản sách chưa từng mượn/trả của đầu sách này cũng sẽ bị xóa.`
+      )
+    ) {
+      return
+    }
+    setMessage(null)
+    try {
+      await api<void>(`/catalog/books/${book.id}`, { method: 'DELETE' })
+      if (selectedBook?.id === book.id) {
+        setSelectedBook(null)
+      }
+      setMessage({ type: 'ok', text: `Đã xóa đầu sách "${book.title}"` })
+      await loadBooks()
+    } catch (err) {
+      setMessage({
+        type: 'err',
+        text: err instanceof Error ? err.message : 'Xóa đầu sách thất bại',
+      })
+    }
+  }
+
   const handleAddCopy = async (e: FormEvent) => {
     e.preventDefault()
     if (!selectedBook || !newBarcode.trim()) return
-    setMessage(null)
+    setCopyMessage(null)
     try {
       await api<BookCopy>('/copies', {
         method: 'POST',
@@ -116,13 +147,36 @@ export function CatalogPage() {
         }),
       })
       setNewBarcode('')
-      setMessage({ type: 'ok', text: 'Đã thêm bản sách vật lý' })
       await openCopies(selectedBook)
+      setCopyMessage({ type: 'ok', text: 'Đã thêm bản sách vật lý' })
       await loadBooks()
     } catch (err) {
-      setMessage({
+      setCopyMessage({
         type: 'err',
         text: err instanceof Error ? err.message : 'Thêm bản sách thất bại',
+      })
+    }
+  }
+
+  const handleDeleteCopy = async (copy: BookCopy) => {
+    if (!selectedBook) return
+    if (
+      !window.confirm(
+        `Bạn có chắc muốn xóa bản sách có mã vạch "${copy.barcode}"?`
+      )
+    ) {
+      return
+    }
+    setCopyMessage(null)
+    try {
+      await api<void>(`/copies/${copy.id}`, { method: 'DELETE' })
+      await openCopies(selectedBook)
+      setCopyMessage({ type: 'ok', text: `Đã xóa bản sách ${copy.barcode}` })
+      await loadBooks()
+    } catch (err) {
+      setCopyMessage({
+        type: 'err',
+        text: err instanceof Error ? err.message : 'Xóa bản sách thất bại',
       })
     }
   }
@@ -292,6 +346,14 @@ export function CatalogPage() {
                     >
                       Xem bản sách
                     </button>
+                    {isStaff && (
+                      <button
+                        onClick={() => void handleDeleteBook(book)}
+                        className="text-[13px] font-medium text-[#DC2626] hover:underline"
+                      >
+                        Xóa
+                      </button>
+                    )}
                     {!isStaff && (
                       <button
                         onClick={() => void handleReserve(book.id)}
@@ -356,13 +418,32 @@ export function CatalogPage() {
               </form>
             )}
 
+            {copyMessage && (
+              <div
+                className={`rounded-[6px] px-3 py-2 text-[13px] font-medium border flex items-center justify-between gap-3 ${
+                  copyMessage.type === 'ok'
+                    ? 'bg-[#EBF5F1] border-[#BFE3D5] text-[#007A55]'
+                    : 'bg-[#FEF2F2] border-[#FECACA] text-[#DC2626]'
+                }`}
+              >
+                <span>{copyMessage.text}</span>
+                <button
+                  type="button"
+                  onClick={() => setCopyMessage(null)}
+                  className="text-[12px] font-semibold underline"
+                >
+                  Đóng
+                </button>
+              </div>
+            )}
+
             <div className="divide-y divide-[#D9DDE3] border border-[#D9DDE3] rounded-[6px] overflow-hidden">
               {copies.map((copy) => (
                 <div
                   key={copy.id}
-                  className="px-3.5 py-2 flex justify-between items-center text-[13px] bg-white hover:bg-[#F6F7F8]"
+                  className="px-3.5 py-2 flex justify-between items-center gap-3 text-[13px] bg-white hover:bg-[#F6F7F8]"
                 >
-                  <div>
+                  <div className="min-w-0">
                     <span className="font-semibold text-[#111827]">
                       {copy.barcode}
                     </span>
@@ -372,7 +453,18 @@ export function CatalogPage() {
                       </span>
                     )}
                   </div>
-                  <StatusBadge badge={getCopyStatusBadge(copy.status)} />
+                  <div className="flex items-center gap-3 shrink-0">
+                    <StatusBadge badge={getCopyStatusBadge(copy.status)} />
+                    {isStaff && copy.status !== 'BORROWED' && (
+                      <button
+                        type="button"
+                        onClick={() => void handleDeleteCopy(copy)}
+                        className="text-[12px] font-medium text-[#DC2626] hover:underline"
+                      >
+                        Xóa bản
+                      </button>
+                    )}
+                  </div>
                 </div>
               ))}
               {copies.length === 0 && (

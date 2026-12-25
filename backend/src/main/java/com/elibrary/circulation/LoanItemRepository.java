@@ -15,6 +15,10 @@ public interface LoanItemRepository extends JpaRepository<LoanItem, Long> {
 
     long countByLoanReaderIdAndStatusIn(Long readerId, Collection<LoanItemStatus> statuses);
 
+    boolean existsByBookCopyId(Long bookCopyId);
+
+    boolean existsByBookCopyBookId(Long bookId);
+
     Optional<LoanItem> findByIdAndLoanId(Long id, Long loanId);
 
     @Query("""
