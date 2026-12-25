@@ -25,6 +25,7 @@ interface AuthContextValue {
   isStaff: boolean
   updateServerUrl: (url: string) => Promise<string>
   login: (username: string, password: string) => Promise<void>
+  register: (username: string, password: string) => Promise<void>
   logout: () => Promise<void>
 }
 
@@ -82,6 +83,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setUser(nextUser)
   }
 
+  const register = async (username: string, password: string) => {
+    const data = await apiRequest<{
+      token: string
+      username: string
+      role: UserRole
+    }>('/auth/register', {
+      method: 'POST',
+      body: JSON.stringify({ username: username.trim(), password }),
+    })
+
+    const nextUser: AuthUser = { username: data.username, role: data.role }
+    await saveAuthSession(data.token, JSON.stringify(nextUser))
+    setUser(nextUser)
+  }
+
   const logout = async () => {
     await clearAuthSession()
     setUser(null)
@@ -98,6 +114,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         isStaff,
         updateServerUrl,
         login,
+        register,
         logout,
       }}
     >

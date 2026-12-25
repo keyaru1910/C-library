@@ -2,30 +2,40 @@ import { ActivityIndicator, StyleSheet, View } from 'react-native'
 import { SafeAreaProvider } from 'react-native-safe-area-context'
 import { StatusBar } from 'expo-status-bar'
 import { AuthProvider, useAuth } from './src/context/AuthContext'
-import { BookCaptureHomeScreen } from './src/screens/BookCaptureHomeScreen'
 import { LoginScreen } from './src/screens/LoginScreen'
+import { MainTabNavigator } from './src/screens/MainTabNavigator'
+import { ThemeProvider, useTheme } from './src/theme/ThemeContext'
 
 function MobileAppContent() {
   const { user, initializing } = useAuth()
+  const { theme, isDark } = useTheme()
 
   if (initializing) {
     return (
-      <View style={styles.loadingScreen}>
-        <ActivityIndicator size="large" color="#007A55" />
+      <View
+        style={[styles.loadingScreen, { backgroundColor: theme.background }]}
+      >
+        <ActivityIndicator size="large" color={theme.primary} />
       </View>
     )
   }
 
-  return user ? <BookCaptureHomeScreen /> : <LoginScreen />
+  return (
+    <>
+      <StatusBar style={isDark ? 'light' : 'dark'} />
+      {user ? <MainTabNavigator /> : <LoginScreen />}
+    </>
+  )
 }
 
 export default function App() {
   return (
     <SafeAreaProvider>
-      <AuthProvider>
-        <StatusBar style="dark" />
-        <MobileAppContent />
-      </AuthProvider>
+      <ThemeProvider>
+        <AuthProvider>
+          <MobileAppContent />
+        </AuthProvider>
+      </ThemeProvider>
     </SafeAreaProvider>
   )
 }
@@ -33,7 +43,6 @@ export default function App() {
 const styles = StyleSheet.create({
   loadingScreen: {
     flex: 1,
-    backgroundColor: '#F6F7F8',
     alignItems: 'center',
     justifyContent: 'center',
   },

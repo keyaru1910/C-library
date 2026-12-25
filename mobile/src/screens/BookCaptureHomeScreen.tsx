@@ -10,8 +10,6 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native'
-import { SafeAreaView } from 'react-native-safe-area-context'
-import * as ImagePicker from 'expo-image-picker'
 import { Ionicons } from '@expo/vector-icons'
 import {
   BookCameraModal,
@@ -19,6 +17,8 @@ import {
 } from '../components/BookCameraModal'
 import { useAuth } from '../context/AuthContext'
 import { apiRequest, uploadMultipartFiles } from '../services/apiClient'
+import { addScanHistoryItem } from '../services/scanHistory'
+import { useTheme } from '../theme/ThemeContext'
 import type {
   BookCopy,
   BookImageAnalysisResponse,
@@ -28,7 +28,14 @@ import type {
   PageResponse,
 } from '../types/library'
 
-type CaptureMode = 'search' | 'create'
+import * as ImagePicker from 'expo-image-picker'
+export type CaptureMode = 'search' | 'create'
+
+export interface BookCaptureHomeScreenProps {
+  initialMode?: CaptureMode
+  modeTrigger?: number
+  onActivityRecorded?: () => void
+}
 
 const COPY_STATUS_LABELS: Record<CopyStatus, { label: string; color: string }> = {
   AVAILABLE: { label: 'Sẵn sàng', color: '#007A55' },
@@ -48,11 +55,16 @@ function generateCopyBarcode(isbn: string): string {
 /**
  * Màn hình chính của app điện thoại: chuyên chụp ảnh bìa sách 1 mặt (tìm sách) và 2 mặt (thêm sách).
  */
-export function BookCaptureHomeScreen() {
-  const { user, logout } = useAuth()
+export function BookCaptureHomeScreen({
+  initialMode,
+  modeTrigger,
+  onActivityRecorded,
+}: BookCaptureHomeScreenProps) {
+  const { isStaff } = useAuth()
+  const { theme } = useTheme()
 
   const scrollViewRef = useRef<ComponentRef<typeof ScrollView>>(null)
-  const [mode, setMode] = useState<CaptureMode>('search')
+  const [mode, setMode] = useState<CaptureMode>(initialMode ?? 'search')
   const [frontUri, setFrontUri] = useState<string | null>(null)
   const [backUri, setBackUri] = useState<string | null>(null)
 
@@ -91,6 +103,15 @@ export function BookCaptureHomeScreen() {
       .then((list) => setCategories(list))
       .catch(() => {})
   }, [])
+
+  useEffect(() => {
+    if (initialMode && (isStaff || initialMode === 'search')) {
+      setMode(initialMode)
+      if (initialMode === 'search') {
+        setBackUri(null)
+      }
+    }
+  }, [initialMode, modeTrigger, isStaff])
 
   const resetResults = () => {
     setFeedback(null)
@@ -206,11 +227,25 @@ export function BookCaptureHomeScreen() {
       if (mode === 'search') {
         if (result.matchedBooks.length > 0) {
           await loadBookCopies(result.matchedBooks[0])
+          await addScanHistoryItem({
+            type: 'search',
+            title: result.matchedBooks[0].title,
+            subtitle: `Tìm thấy ${result.matchedBooks.length} đầu sách khớp (${providerLabel})`,
+          })
+          onActivityRecorded?.()
           setFeedback({
             type: 'ok',
             text: `[${providerLabel}] Tìm thấy ${result.matchedBooks.length} đầu sách khớp: "${result.matchedBooks[0].title}"`,
           })
         } else {
+          if (result.title) {
+            await addScanHistoryItem({
+              type: 'search',
+              title: result.title,
+              subtitle: `AI đọc được nhưng chưa có trong kho (${providerLabel})`,
+            })
+            onActivityRecorded?.()
+          }
           setFeedback({
             type: result.title ? 'ok' : 'err',
             text: result.title
@@ -304,6 +339,13 @@ export function BookCaptureHomeScreen() {
         }),
       })
 
+      await addScanHistoryItem({
+        type: 'create',
+        title: createdBook.title,
+        subtitle: `Tạo mới & bản sao ${createdCopy.barcode}`,
+      })
+      onActivityRecorded?.()
+
       resetCreateFormAfterSave(
         `Đã lưu đầu sách "${createdBook.title}" và bản sao ${createdCopy.barcode} vào kho chung.`
       )
@@ -329,6 +371,13 @@ export function BookCaptureHomeScreen() {
           barcode: copyBarcodeInput.trim(),
         }),
       })
+      await addScanHistoryItem({
+        type: 'add_copy',
+        title: created.bookTitle,
+        subtitle: `Thêm bản sao ${created.barcode}`,
+      })
+      onActivityRecorded?.()
+
       resetCreateFormAfterSave(
         `Đã thêm bản sao ${created.barcode} cho "${created.bookTitle}" vào kho chung.`
       )
@@ -341,36 +390,70 @@ export function BookCaptureHomeScreen() {
     }
   }
 
-  return (
-    <SafeAreaView style={styles.safeArea}>
-      {/* Thanh tiêu đề trên cùng */}
-      <View style={styles.header}>
-        <View style={styles.headerBrand}>
-          <View style={styles.headerLogo}>
-            <Ionicons name="book" size={18} color="#007A55" />
-          </View>
-          <View>
-            <Text style={styles.headerTitle}>C library Mobile</Text>
-            <Text style={styles.headerSubtitle}>
-              Xin chào, {user?.username}
-            </Text>
-          </View>
-        </View>
-        <TouchableOpacity
-          onPress={() => void logout()}
-          style={styles.logoutBtn}
-          accessibilityLabel="Đăng xuất"
-        >
-          <Ionicons name="log-out-outline" size={20} color="#5B6472" />
-        </TouchableOpacity>
-      </View>
+  const currentStep = analyzing
+    ? 2
+    : analysisResult || manualCreateOpen
+      ? 3
+      : frontUri
+        ? 2
+        : 1
 
+  return (
+    <View style={[styles.safeArea, { backgroundColor: theme.background }]}>
       <ScrollView
         ref={scrollViewRef}
         style={styles.scroll}
         contentContainerStyle={styles.scrollContent}
         keyboardShouldPersistTaps="handled"
       >
+        {/* Thanh tiến trình 3 bước */}
+        <View
+          style={[
+            styles.stepBar,
+            { backgroundColor: theme.surface, borderColor: theme.border },
+          ]}
+        >
+          {[
+            { num: 1, label: 'Chọn ảnh' },
+            { num: 2, label: 'AI nhận diện' },
+            { num: 3, label: 'Kết quả' },
+          ].map((step) => {
+            const active = currentStep >= step.num
+            return (
+              <View key={step.num} style={styles.stepItem}>
+                <View
+                  style={[
+                    styles.stepCircle,
+                    {
+                      backgroundColor: active
+                        ? theme.primary
+                        : theme.surfaceAlt,
+                      borderColor: active ? theme.primary : theme.border,
+                    },
+                  ]}
+                >
+                  <Text
+                    style={[
+                      styles.stepNumText,
+                      { color: active ? '#FFFFFF' : theme.textMuted },
+                    ]}
+                  >
+                    {step.num}
+                  </Text>
+                </View>
+                <Text
+                  style={[
+                    styles.stepLabel,
+                    { color: active ? theme.text : theme.textMuted },
+                  ]}
+                >
+                  {step.label}
+                </Text>
+              </View>
+            )
+          })}
+        </View>
+
         {/* Thanh chọn chế độ chụp */}
         <View style={styles.modeSwitch}>
           <TouchableOpacity
@@ -395,27 +478,29 @@ export function BookCaptureHomeScreen() {
             </Text>
           </TouchableOpacity>
 
-          <TouchableOpacity
-            onPress={() => handleSwitchMode('create')}
-            style={[
-              styles.modeTab,
-              mode === 'create' && styles.modeTabActive,
-            ]}
-          >
-            <Ionicons
-              name="add-circle-outline"
-              size={16}
-              color={mode === 'create' ? '#FFFFFF' : '#5B6472'}
-            />
-            <Text
+          {isStaff && (
+            <TouchableOpacity
+              onPress={() => handleSwitchMode('create')}
               style={[
-                styles.modeTabText,
-                mode === 'create' && styles.modeTabTextActive,
+                styles.modeTab,
+                mode === 'create' && styles.modeTabActive,
               ]}
             >
-              Thêm sách (2 mặt)
-            </Text>
-          </TouchableOpacity>
+              <Ionicons
+                name="add-circle-outline"
+                size={16}
+                color={mode === 'create' ? '#FFFFFF' : '#5B6472'}
+              />
+              <Text
+                style={[
+                  styles.modeTabText,
+                  mode === 'create' && styles.modeTabTextActive,
+                ]}
+              >
+                Thêm sách (2 mặt)
+              </Text>
+            </TouchableOpacity>
+          )}
         </View>
 
         {/* Nút mở Camera toàn màn hình lớn, dễ bấm một tay */}
@@ -809,7 +894,7 @@ export function BookCaptureHomeScreen() {
         onPickFromGallery={(side) => void handlePickFromGallery(side)}
         onCapturedComplete={handleCapturedFromModal}
       />
-    </SafeAreaView>
+    </View>
   )
 }
 
@@ -870,6 +955,36 @@ const styles = StyleSheet.create({
     padding: 14,
     paddingBottom: 32,
     gap: 12,
+  },
+  stepBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    borderWidth: 1,
+    borderRadius: 12,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+  },
+  stepItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  stepCircle: {
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  stepNumText: {
+    fontSize: 11,
+    fontWeight: '700',
+  },
+  stepLabel: {
+    fontSize: 12,
+    fontWeight: '600',
   },
   modeSwitch: {
     flexDirection: 'row',

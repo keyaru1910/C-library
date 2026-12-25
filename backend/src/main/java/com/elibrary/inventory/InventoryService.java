@@ -56,20 +56,6 @@ public class InventoryService {
     }
 
     @Transactional
-    public void deleteCopy(Long id) {
-        BookCopy copy = copyRepository.findById(id)
-                .orElseThrow(() -> new IllegalArgumentException("Không tìm thấy bản sách #" + id));
-        if (copy.getStatus() == CopyStatus.BORROWED) {
-            throw new IllegalStateException("Không thể xóa bản sách đang được mượn");
-        }
-        if (loanItemRepository.existsByBookCopyId(id)) {
-            throw new IllegalStateException("Bản sách đã có lịch sử mượn/trả, không thể xóa");
-        }
-        auditItemRepository.deleteByCopyId(id);
-        copyRepository.delete(copy);
-    }
-
-    @Transactional
     public BookCopyResponse updateStatus(Long id, BookCopyStatusUpdateRequest request) {
         BookCopy copy = copyRepository.findById(id)
                 .orElseThrow(() -> new IllegalArgumentException("Không tìm thấy bản sách #" + id));

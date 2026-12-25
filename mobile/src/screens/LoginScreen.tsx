@@ -1,6 +1,7 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import {
   ActivityIndicator,
+  Image,
   KeyboardAvoidingView,
   Platform,
   ScrollView,
@@ -13,10 +14,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { Ionicons } from '@expo/vector-icons'
 import { useAuth } from '../context/AuthContext'
-import {
-  detectDefaultServerUrl,
-  testServerConnection,
-} from '../services/apiClient'
+import { detectDefaultServerUrl } from '../services/apiClient'
 
 function formatNetworkError(err: unknown): string {
   const raw = err instanceof Error ? err.message : String(err)
@@ -39,55 +37,64 @@ function formatNetworkError(err: unknown): string {
 }
 
 /**
- * Màn hình đăng nhập cho app điện thoại C library, có phần cấu hình địa chỉ Server Backend (LAN / Domain).
+ * Màn hình đăng nhập và đăng ký tài khoản cho app điện thoại C library.
  */
 export function LoginScreen() {
-  const { serverUrl, updateServerUrl, login } = useAuth()
+  const { login, register } = useAuth()
 
+  const [isRegisterMode, setIsRegisterMode] = useState(false)
   const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
+  const [confirmPassword, setConfirmPassword] = useState('')
   const [showPassword, setShowPassword] = useState(false)
-  const [serverInput, setServerInput] = useState(serverUrl)
-  const [showServerConfig, setShowServerConfig] = useState(false)
 
   const [loading, setLoading] = useState(false)
-  const [testingConn, setTestingConn] = useState(false)
-  const [connStatus, setConnStatus] = useState<string | null>(null)
   const [errorMessage, setErrorMessage] = useState<string | null>(null)
 
-  useEffect(() => {
-    setServerInput(serverUrl)
-  }, [serverUrl])
-
-  const handleTestConnection = async () => {
-    setTestingConn(true)
+  const toggleMode = () => {
+    setIsRegisterMode((prev) => !prev)
     setErrorMessage(null)
-    setConnStatus(null)
-    try {
-      const okUrl = await testServerConnection(serverInput)
-      await updateServerUrl(okUrl)
-      setServerInput(okUrl)
-      setConnStatus(`Kết nối thành công tới ${okUrl}`)
-    } catch (err) {
-      setErrorMessage(formatNetworkError(err))
-    } finally {
-      setTestingConn(false)
-    }
+    setPassword('')
+    setConfirmPassword('')
   }
 
-  const handleSubmitLogin = async () => {
-    if (!username.trim() || !password) {
+  const handleSubmit = async () => {
+    const trimmedUsername = username.trim()
+    if (!trimmedUsername || !password) {
       setErrorMessage('Vui lòng nhập tên đăng nhập và mật khẩu.')
       return
     }
 
+    if (isRegisterMode) {
+      if (trimmedUsername.length < 3 || trimmedUsername.length > 50) {
+        setErrorMessage('Tên đăng nhập phải từ 3 đến 50 ký tự.')
+        return
+      }
+      if (!/^[A-Za-z0-9._-]+$/.test(trimmedUsername)) {
+        setErrorMessage(
+          'Tên đăng nhập chỉ được gồm chữ cái, số, dấu chấm, gạch dưới hoặc gạch ngang.'
+        )
+        return
+      }
+      if (password.length < 8) {
+        setErrorMessage('Mật khẩu phải có tối thiểu 8 ký tự.')
+        return
+      }
+      if (password !== confirmPassword) {
+        setErrorMessage('Mật khẩu xác nhận không khớp.')
+        return
+      }
+    }
+
     setLoading(true)
     setErrorMessage(null)
-    setConnStatus(null)
 
     try {
-      await updateServerUrl(serverInput)
-      await login(username, password)
+      if (isRegisterMode) {
+        await register(trimmedUsername, password)
+      } else {
+        await login(trimmedUsername, password)
+      }
     } catch (err) {
       setErrorMessage(formatNetworkError(err))
     } finally {
@@ -107,7 +114,11 @@ export function LoginScreen() {
         >
           <View style={styles.brandHeader}>
             <View style={styles.logoBadge}>
-              <Ionicons name="book" size={32} color="#007A55" />
+              <Image
+                source={require('../../assets/logo.png')}
+                style={styles.logoImage}
+                resizeMode="contain"
+              />
             </View>
             <Text style={styles.brandTitle}>C library Mobile</Text>
             <Text style={styles.brandSubtitle}>
@@ -116,7 +127,9 @@ export function LoginScreen() {
           </View>
 
           <View style={styles.card}>
-            <Text style={styles.cardTitle}>Đăng nhập tài khoản</Text>
+            <Text style={styles.cardTitle}>
+              {isRegisterMode ? 'Đăng ký tài khoản mới' : 'Đăng nhập tài khoản'}
+            </Text>
 
             {errorMessage && (
               <View style={styles.errorBox}>
@@ -130,7 +143,11 @@ export function LoginScreen() {
               <TextInput
                 value={username}
                 onChangeText={setUsername}
-                placeholder="VD: librarian hoặc admin"
+                placeholder={
+                  isRegisterMode
+                    ? 'Từ 3-50 ký tự (chữ, số, . _ -)'
+                    : 'VD: librarian hoặc admin'
+                }
                 autoCapitalize="none"
                 autoCorrect={false}
                 style={styles.input}
@@ -144,7 +161,9 @@ export function LoginScreen() {
                 <TextInput
                   value={password}
                   onChangeText={setPassword}
-                  placeholder="Nhập mật khẩu"
+                  placeholder={
+                    isRegisterMode ? 'Tối thiểu 8 ký tự' : 'Nhập mật khẩu'
+                  }
                   secureTextEntry={!showPassword}
                   autoCapitalize="none"
                   style={styles.passwordInput}
@@ -164,69 +183,23 @@ export function LoginScreen() {
               </View>
             </View>
 
-            {/* Cấu hình địa chỉ Server Backend (dành cho mạng LAN / máy tính chạy backend) */}
-            <TouchableOpacity
-              onPress={() => setShowServerConfig((prev) => !prev)}
-              style={styles.serverToggle}
-            >
-              <Ionicons name="server-outline" size={16} color="#007A55" />
-              <Text style={styles.serverToggleText}>
-                {showServerConfig
-                  ? 'Ẩn cấu hình địa chỉ Server'
-                  : `Server: ${serverInput}`}
-              </Text>
-            </TouchableOpacity>
-
-            {connStatus && (
-              <View style={styles.successBox}>
-                <Ionicons name="checkmark-circle" size={18} color="#007A55" />
-                <Text style={styles.successText}>{connStatus}</Text>
-              </View>
-            )}
-
-            {showServerConfig && (
-              <View style={styles.serverConfigBox}>
-                <Text style={styles.label}>Địa chỉ Backend API</Text>
+            {isRegisterMode && (
+              <View style={styles.fieldGroup}>
+                <Text style={styles.label}>Xác nhận mật khẩu</Text>
                 <TextInput
-                  value={serverInput}
-                  onChangeText={setServerInput}
-                  placeholder={detectDefaultServerUrl()}
+                  value={confirmPassword}
+                  onChangeText={setConfirmPassword}
+                  placeholder="Nhập lại mật khẩu"
+                  secureTextEntry={!showPassword}
                   autoCapitalize="none"
-                  autoCorrect={false}
-                  keyboardType="url"
                   style={styles.input}
                   placeholderTextColor="#9CA3AF"
                 />
-                <View style={styles.serverActionRow}>
-                  <TouchableOpacity
-                    onPress={() => setServerInput(detectDefaultServerUrl())}
-                    style={styles.detectBtn}
-                  >
-                    <Text style={styles.detectBtnText}>Lấy IP tự động</Text>
-                  </TouchableOpacity>
-                  <TouchableOpacity
-                    onPress={() => void handleTestConnection()}
-                    disabled={testingConn}
-                    style={styles.testConnBtn}
-                  >
-                    {testingConn ? (
-                      <ActivityIndicator size="small" color="#FFFFFF" />
-                    ) : (
-                      <Text style={styles.testConnBtnText}>
-                        Kiểm tra kết nối
-                      </Text>
-                    )}
-                  </TouchableOpacity>
-                </View>
-                <Text style={styles.helperText}>
-                  Nhập IP máy tính đang chạy Spring Boot cùng mạng Wi-Fi (VD:
-                  http://192.168.2.11:8080/api/v1).
-                </Text>
               </View>
             )}
 
             <TouchableOpacity
-              onPress={() => void handleSubmitLogin()}
+              onPress={() => void handleSubmit()}
               disabled={loading}
               style={[styles.loginButton, loading && styles.loginButtonDisabled]}
               activeOpacity={0.85}
@@ -234,9 +207,22 @@ export function LoginScreen() {
               {loading ? (
                 <ActivityIndicator color="#FFFFFF" />
               ) : (
-                <Text style={styles.loginButtonText}>Đăng nhập</Text>
+                <Text style={styles.loginButtonText}>
+                  {isRegisterMode ? 'Đăng ký tài khoản' : 'Đăng nhập'}
+                </Text>
               )}
             </TouchableOpacity>
+
+            <View style={styles.switchModeRow}>
+              <Text style={styles.switchModeText}>
+                {isRegisterMode ? 'Đã có tài khoản?' : 'Chưa có tài khoản?'}{' '}
+              </Text>
+              <TouchableOpacity onPress={toggleMode} activeOpacity={0.7}>
+                <Text style={styles.switchModeLink}>
+                  {isRegisterMode ? 'Đăng nhập' : 'Đăng ký tài khoản'}
+                </Text>
+              </TouchableOpacity>
+            </View>
           </View>
         </ScrollView>
       </KeyboardAvoidingView>
@@ -262,8 +248,8 @@ const styles = StyleSheet.create({
     marginBottom: 24,
   },
   logoBadge: {
-    width: 64,
-    height: 64,
+    width: 68,
+    height: 68,
     borderRadius: 18,
     backgroundColor: '#EBF5F1',
     borderWidth: 1,
@@ -271,6 +257,10 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     marginBottom: 12,
+  },
+  logoImage: {
+    width: 48,
+    height: 48,
   },
   brandTitle: {
     fontSize: 24,
@@ -441,5 +431,23 @@ const styles = StyleSheet.create({
     fontSize: 15,
     fontWeight: '700',
     color: '#FFFFFF',
+  },
+  switchModeRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderTopWidth: 1,
+    borderTopColor: '#D9DDE3',
+    paddingTop: 14,
+    marginTop: 4,
+  },
+  switchModeText: {
+    fontSize: 13,
+    color: '#5B6472',
+  },
+  switchModeLink: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: '#007A55',
   },
 })

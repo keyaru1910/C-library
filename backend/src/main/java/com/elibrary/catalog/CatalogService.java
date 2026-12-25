@@ -52,22 +52,6 @@ public class CatalogService {
     }
 
     @Transactional
-    public void deleteBook(Long id) {
-        CatalogBook book = bookRepository.findById(id)
-                .orElseThrow(() -> new IllegalArgumentException("Không tìm thấy đầu sách #" + id));
-        if (bookCopyRepository.countByBookIdAndStatus(id, CopyStatus.BORROWED) > 0) {
-            throw new IllegalStateException("Không thể xóa đầu sách vì đang có bản sách được mượn");
-        }
-        if (loanItemRepository.existsByBookCopyBookId(id)) {
-            throw new IllegalStateException("Đầu sách đã có lịch sử mượn/trả, không thể xóa");
-        }
-        auditItemRepository.deleteByCopyBookId(id);
-        reservationRepository.deleteByBookId(id);
-        bookCopyRepository.deleteByBookId(id);
-        bookRepository.delete(book);
-    }
-
-    @Transactional
     public CatalogBookResponse updateBook(Long id, CatalogBookRequest request) {
         CatalogBook book = bookRepository.findById(id)
                 .orElseThrow(() -> new IllegalArgumentException("Không tìm thấy đầu sách #" + id));
