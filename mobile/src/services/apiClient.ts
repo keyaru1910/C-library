@@ -1,10 +1,33 @@
 import AsyncStorage from '@react-native-async-storage/async-storage'
+import { NativeModules } from 'react-native'
 
 const TOKEN_STORAGE_KEY = 'clibrary_jwt_token'
 const USER_STORAGE_KEY = 'clibrary_user_info'
 const SERVER_URL_STORAGE_KEY = 'clibrary_server_url'
+const LEGACY_PLACEHOLDER_URL = 'http://192.168.1.10:8080/api/v1'
 
-export const DEFAULT_SERVER_URL = 'http://192.168.1.10:8080/api/v1'
+/**
+ * Tự động lấy IP LAN của máy tính đang chạy Expo Metro (nếu có) để điền sẵn URL backend.
+ */
+export function detectDefaultServerUrl(): string {
+  try {
+    const scriptUrl = (
+      NativeModules as { SourceCode?: { scriptURL?: string } }
+    )?.SourceCode?.scriptURL
+    if (scriptUrl) {
+      const match = scriptUrl.match(/^https?:\/\/([^:/]+)(?::\d+)?/)
+      const host = match?.[1]
+      if (host && host !== 'localhost' && host !== '127.0.0.1') {
+        return `http://${host}:8080/api/v1`
+      }
+    }
+  } catch {
+    // Bỏ qua và dùng IP dự phòng
+  }
+  return 'http://192.168.2.11:8080/api/v1'
+}
+
+export const DEFAULT_SERVER_URL = detectDefaultServerUrl()
 
 let unauthorizedHandler: (() => void) | null = null
 
@@ -17,14 +40,38 @@ export function registerUnauthorizedHandler(handler: () => void) {
  */
 export function normalizeServerUrl(rawUrl: string): string {
   const trimmed = rawUrl.trim().replace(/\/+$/, '')
-  if (!trimmed) return DEFAULT_SERVER_URL
+  if (!trimmed) return detectDefaultServerUrl()
   if (trimmed.endsWith('/api/v1')) return trimmed
   return `${trimmed}/api/v1`
 }
 
 export async function getStoredServerUrl(): Promise<string> {
   const saved = await AsyncStorage.getItem(SERVER_URL_STORAGE_KEY)
-  return saved || DEFAULT_SERVER_URL
+  if (!saved || saved === LEGACY_PLACEHOLDER_URL) {
+    return detectDefaultServerUrl()
+  }
+  return saved
+}
+
+/**
+ * Kiểm tra nhanh xem điện thoại có gọi được tới Backend (/system/health) không.
+ */
+export async function testServerConnection(rawUrl: string): Promise<string> {
+  const normalized = normalizeServerUrl(rawUrl)
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(), 5000)
+
+  try {
+    const res = await fetch(`${normalized}/system/health`, {
+      signal: controller.signal,
+    })
+    if (!res.ok) {
+      throw new Error(`Máy chủ phản hồi mã lỗi ${res.status}`)
+    }
+    return normalized
+  } finally {
+    clearTimeout(timer)
+  }
 }
 
 export async function saveServerUrl(url: string): Promise<string> {
@@ -97,4 +144,84 @@ export async function apiRequest<T = unknown>(
   }
 
   return (await response.json()) as T
+}
+
+export interface MultipartFilePart {
+  fieldName: string
+  uri: string
+  fileName: string
+  mimeType: string
+}
+
+/**
+ * Upload ảnh bìa sách dạng multipart/form-data bằng XMLHttpRequest gốc của React Native
+ * để tránh lỗi "Unsupported FormDataPart implementation" của fetch trên Expo SDK mới.
+ */
+export async function uploadMultipartFiles<T = unknown>(
+  path: string,
+  files: MultipartFilePart[]
+): Promise<T> {
+  const [baseUrl, token] = await Promise.all([
+    getStoredServerUrl(),
+    getStoredToken(),
+  ])
+
+  const formData = new FormData()
+  for (const file of files) {
+    formData.append(file.fieldName, {
+      uri: file.uri,
+      name: file.fileName,
+      type: file.mimeType,
+    } as unknown as Blob)
+  }
+
+  return new Promise<T>((resolve, reject) => {
+    const xhr = new XMLHttpRequest()
+    xhr.open('POST', `${baseUrl}${path}`)
+    xhr.timeout = 90000
+
+    if (token) {
+      xhr.setRequestHeader('Authorization', `Bearer ${token}`)
+    }
+
+    xhr.onload = () => {
+      if (xhr.status === 401 || xhr.status === 403) {
+        void clearAuthSession().then(() => {
+          unauthorizedHandler?.()
+        })
+      }
+
+      if (xhr.status >= 200 && xhr.status < 300) {
+        if (!xhr.responseText) {
+          resolve(null as T)
+          return
+        }
+        try {
+          resolve(JSON.parse(xhr.responseText) as T)
+        } catch {
+          reject(new Error('Phản hồi từ máy chủ không đúng định dạng JSON.'))
+        }
+        return
+      }
+
+      try {
+        const errBody = JSON.parse(xhr.responseText) as { message?: string }
+        reject(
+          new Error(errBody.message || `Lỗi máy chủ (${xhr.status})`)
+        )
+      } catch {
+        reject(new Error(`Lỗi máy chủ (${xhr.status})`))
+      }
+    }
+
+    xhr.onerror = () => {
+      reject(new Error('Không thể gửi ảnh tới máy chủ. Kiểm tra lại kết nối mạng.'))
+    }
+
+    xhr.ontimeout = () => {
+      reject(new Error('Quá thời gian chờ AI phân tích ảnh. Vui lòng thử lại.'))
+    }
+
+    xhr.send(formData)
+  })
 }

@@ -209,27 +209,50 @@ public class BookImageAnalysisService {
                 "responseMimeType", "application/json"
         ));
 
-        String url = "https://generativelanguage.googleapis.com/v1beta/models/"
-                + URLEncoder.encode(geminiModel.trim(), StandardCharsets.UTF_8)
-                + ":generateContent?key="
-                + URLEncoder.encode(geminiApiKey.trim(), StandardCharsets.UTF_8);
-
         String requestBody = objectMapper.writeValueAsString(payload);
-        HttpRequest request = HttpRequest.newBuilder()
-                .uri(URI.create(url))
-                .header("Content-Type", "application/json")
-                .timeout(AI_TIMEOUT)
-                .POST(HttpRequest.BodyPublishers.ofString(requestBody))
-                .build();
 
-        HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
-        if (response.statusCode() != 200) {
-            throw new IllegalStateException("Gemini status " + response.statusCode() + ": " + response.body());
+        // Thử model cấu hình trước, nếu quá tải (503/429) hoặc không khả dụng (404) thì fallback sang model dự phòng
+        List<String> candidateModels = new ArrayList<>();
+        if (geminiModel != null && !geminiModel.isBlank()) {
+            candidateModels.add(geminiModel.trim());
+        }
+        for (String fallback : List.of("gemini-2.5-flash", "gemini-2.5-flash-lite", "gemini-2.0-flash")) {
+            if (!candidateModels.contains(fallback)) {
+                candidateModels.add(fallback);
+            }
         }
 
-        JsonNode root = objectMapper.readTree(response.body());
-        String jsonText = root.path("candidates").path(0).path("content").path("parts").path(0).path("text").asText("");
-        return parseExtractedJson(jsonText);
+        Exception lastException = null;
+        for (String modelName : candidateModels) {
+            String url = "https://generativelanguage.googleapis.com/v1beta/models/"
+                    + URLEncoder.encode(modelName, StandardCharsets.UTF_8)
+                    + ":generateContent?key="
+                    + URLEncoder.encode(geminiApiKey.trim(), StandardCharsets.UTF_8);
+
+            HttpRequest request = HttpRequest.newBuilder()
+                    .uri(URI.create(url))
+                    .header("Content-Type", "application/json")
+                    .timeout(AI_TIMEOUT)
+                    .POST(HttpRequest.BodyPublishers.ofString(requestBody))
+                    .build();
+
+            HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
+            if (response.statusCode() == 200) {
+                JsonNode root = objectMapper.readTree(response.body());
+                String jsonText = root.path("candidates").path(0).path("content").path("parts").path(0).path("text").asText("");
+                return parseExtractedJson(jsonText);
+            }
+
+            lastException = new IllegalStateException("Gemini (" + modelName + ") status " + response.statusCode() + ": " + response.body());
+            log.warn("Gemini model {} trả về mã {}, thử model dự phòng...", modelName, response.statusCode());
+
+            // Nếu không phải lỗi tạm thời / model không tồn tại thì dừng luôn
+            if (response.statusCode() != 503 && response.statusCode() != 429 && response.statusCode() != 404) {
+                break;
+            }
+        }
+
+        throw lastException != null ? lastException : new IllegalStateException("Không gọi được Gemini Vision");
     }
 
     private ExtractedBookData parseExtractedJson(String rawText) throws Exception {

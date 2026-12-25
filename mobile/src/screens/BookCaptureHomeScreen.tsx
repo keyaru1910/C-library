@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState, type ComponentRef } from 'react'
 import {
   ActivityIndicator,
   Alert,
@@ -18,7 +18,7 @@ import {
   type CaptureSide,
 } from '../components/BookCameraModal'
 import { useAuth } from '../context/AuthContext'
-import { apiRequest } from '../services/apiClient'
+import { apiRequest, uploadMultipartFiles } from '../services/apiClient'
 import type {
   BookCopy,
   BookImageAnalysisResponse,
@@ -51,6 +51,7 @@ function generateCopyBarcode(isbn: string): string {
 export function BookCaptureHomeScreen() {
   const { user, logout } = useAuth()
 
+  const scrollViewRef = useRef<ComponentRef<typeof ScrollView>>(null)
   const [mode, setMode] = useState<CaptureMode>('search')
   const [frontUri, setFrontUri] = useState<string | null>(null)
   const [backUri, setBackUri] = useState<string | null>(null)
@@ -71,6 +72,7 @@ export function BookCaptureHomeScreen() {
     useState<BookImageAnalysisResponse | null>(null)
   const [selectedBook, setSelectedBook] = useState<CatalogBook | null>(null)
   const [bookCopies, setBookCopies] = useState<BookCopy[]>([])
+  const [manualCreateOpen, setManualCreateOpen] = useState(false)
 
   // Dữ liệu biểu mẫu thêm sách mới (chế độ 2 mặt)
   const [categories, setCategories] = useState<CategoryDto[]>([])
@@ -95,6 +97,30 @@ export function BookCaptureHomeScreen() {
     setAnalysisResult(null)
     setSelectedBook(null)
     setBookCopies([])
+    setManualCreateOpen(false)
+  }
+
+  /**
+   * Đưa màn hình Thêm sách về trạng thái ban đầu (chưa có ảnh) sau khi lưu thành công.
+   */
+  const resetCreateFormAfterSave = (successMessage: string) => {
+    setFrontUri(null)
+    setBackUri(null)
+    setAnalysisResult(null)
+    setSelectedBook(null)
+    setBookCopies([])
+    setManualCreateOpen(false)
+    setTitleInput('')
+    setIsbnInput('')
+    setPublishYearInput('')
+    setShelfLocationInput('')
+    setDescriptionInput('')
+    setSelectedCategoryId(null)
+    setCopyBarcodeInput('')
+    setMode('create')
+    setFeedback({ type: 'ok', text: successMessage })
+    scrollViewRef.current?.scrollTo({ y: 0, animated: true })
+    Alert.alert('Đã lưu thành công', successMessage)
   }
 
   const handleSwitchMode = (nextMode: CaptureMode) => {
@@ -151,27 +177,27 @@ export function BookCaptureHomeScreen() {
     resetResults()
 
     try {
-      const formData = new FormData()
-      formData.append('frontImage', {
-        uri: targetFrontUri,
-        name: 'book-front.jpg',
-        type: 'image/jpeg',
-      } as unknown as Blob)
+      const files = [
+        {
+          fieldName: 'frontImage',
+          uri: targetFrontUri,
+          fileName: 'book-front.jpg',
+          mimeType: 'image/jpeg',
+        },
+      ]
 
       if (mode === 'create' && targetBackUri) {
-        formData.append('backImage', {
+        files.push({
+          fieldName: 'backImage',
           uri: targetBackUri,
-          name: 'book-back.jpg',
-          type: 'image/jpeg',
-        } as unknown as Blob)
+          fileName: 'book-back.jpg',
+          mimeType: 'image/jpeg',
+        })
       }
 
-      const result = await apiRequest<BookImageAnalysisResponse>(
+      const result = await uploadMultipartFiles<BookImageAnalysisResponse>(
         '/catalog/analyze-images',
-        {
-          method: 'POST',
-          body: formData,
-        }
+        files
       )
 
       setAnalysisResult(result)
@@ -219,9 +245,13 @@ export function BookCaptureHomeScreen() {
         })
       }
     } catch (err) {
-      const message =
+      const rawMessage =
         err instanceof Error ? err.message : 'Không thể phân tích ảnh bìa sách.'
-      setFeedback({ type: 'err', text: message })
+      const friendlyMessage =
+        rawMessage.includes('503') || rawMessage.includes('UNAVAILABLE')
+          ? 'Dịch vụ AI (Gemini) đang quá tải tạm thời. Bạn hãy bấm thử lại sau vài giây hoặc bấm "Nhập thông tin thủ công" bên dưới.'
+          : rawMessage
+      setFeedback({ type: 'err', text: friendlyMessage })
     } finally {
       setAnalyzing(false)
     }
@@ -274,12 +304,9 @@ export function BookCaptureHomeScreen() {
         }),
       })
 
-      await loadBookCopies(createdBook)
-      setCopyBarcodeInput(generateCopyBarcode(isbnInput || 'BOOK'))
-      setFeedback({
-        type: 'ok',
-        text: `Đã lưu đầu sách "${createdBook.title}" và bản sao ${createdCopy.barcode}`,
-      })
+      resetCreateFormAfterSave(
+        `Đã lưu đầu sách "${createdBook.title}" và bản sao ${createdCopy.barcode} vào kho chung.`
+      )
     } catch (err) {
       const message =
         err instanceof Error ? err.message : 'Không thể tạo đầu sách mới.'
@@ -302,14 +329,9 @@ export function BookCaptureHomeScreen() {
           barcode: copyBarcodeInput.trim(),
         }),
       })
-      await loadBookCopies(selectedBook)
-      setCopyBarcodeInput(
-        generateCopyBarcode(selectedBook.isbn ?? isbnInput ?? 'BOOK')
+      resetCreateFormAfterSave(
+        `Đã thêm bản sao ${created.barcode} cho "${created.bookTitle}" vào kho chung.`
       )
-      setFeedback({
-        type: 'ok',
-        text: `Đã thêm bản sao ${created.barcode} cho "${created.bookTitle}"`,
-      })
     } catch (err) {
       const message =
         err instanceof Error ? err.message : 'Không thể thêm bản sao.'
@@ -344,6 +366,7 @@ export function BookCaptureHomeScreen() {
       </View>
 
       <ScrollView
+        ref={scrollViewRef}
         style={styles.scroll}
         contentContainerStyle={styles.scrollContent}
         keyboardShouldPersistTaps="handled"
@@ -638,8 +661,23 @@ export function BookCaptureHomeScreen() {
           </View>
         )}
 
-        {/* Biểu mẫu tạo đầu sách mới khi AI đọc xong và sách chưa có trong kho */}
-        {mode === 'create' && analysisResult && !selectedBook && (
+        {/* Nút mở nhanh biểu mẫu nhập thủ công nếu AI đang quá tải */}
+        {mode === 'create' && !analysisResult && !selectedBook && !manualCreateOpen && (
+          <TouchableOpacity
+            onPress={() => {
+              setCopyBarcodeInput(generateCopyBarcode(isbnInput || 'BOOK'))
+              setManualCreateOpen(true)
+            }}
+            style={styles.manualToggleBtn}
+          >
+            <Text style={styles.manualToggleText}>
+              Hoặc nhập thông tin sách thủ công
+            </Text>
+          </TouchableOpacity>
+        )}
+
+        {/* Biểu mẫu tạo đầu sách mới khi AI đọc xong hoặc người dùng chọn nhập thủ công */}
+        {mode === 'create' && (analysisResult || manualCreateOpen) && !selectedBook && (
           <View style={styles.card}>
             <Text style={styles.cardSectionTitle}>
               Tạo đầu sách mới vào kho
@@ -1130,5 +1168,15 @@ const styles = StyleSheet.create({
     color: '#FFFFFF',
     fontSize: 14,
     fontWeight: '700',
+  },
+  manualToggleBtn: {
+    alignItems: 'center',
+    paddingVertical: 8,
+  },
+  manualToggleText: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: '#007A55',
+    textDecorationLine: 'underline',
   },
 })

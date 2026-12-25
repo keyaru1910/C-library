@@ -13,6 +13,30 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { Ionicons } from '@expo/vector-icons'
 import { useAuth } from '../context/AuthContext'
+import {
+  detectDefaultServerUrl,
+  testServerConnection,
+} from '../services/apiClient'
+
+function formatNetworkError(err: unknown): string {
+  const raw = err instanceof Error ? err.message : String(err)
+  if (
+    raw.includes('NoRouteToHostException') ||
+    raw.includes('Network request failed') ||
+    raw.includes('Failed to fetch') ||
+    raw.includes('Aborted')
+  ) {
+    return (
+      'Không kết nối được tới máy chủ Backend. Hãy kiểm tra:\n' +
+      '1. Backend (Spring Boot / Docker) đang chạy trên máy tính.\n' +
+      '2. Điện thoại và máy tính dùng chung mạng Wi-Fi (tắt 4G/VPN nếu cần).\n' +
+      '3. Địa chỉ IP đúng (máy tính hiện tại: ' +
+      detectDefaultServerUrl() +
+      ') và Firewall Windows cho phép cổng 8080.'
+    )
+  }
+  return raw
+}
 
 /**
  * Màn hình đăng nhập cho app điện thoại C library, có phần cấu hình địa chỉ Server Backend (LAN / Domain).
@@ -27,11 +51,29 @@ export function LoginScreen() {
   const [showServerConfig, setShowServerConfig] = useState(false)
 
   const [loading, setLoading] = useState(false)
+  const [testingConn, setTestingConn] = useState(false)
+  const [connStatus, setConnStatus] = useState<string | null>(null)
   const [errorMessage, setErrorMessage] = useState<string | null>(null)
 
   useEffect(() => {
     setServerInput(serverUrl)
   }, [serverUrl])
+
+  const handleTestConnection = async () => {
+    setTestingConn(true)
+    setErrorMessage(null)
+    setConnStatus(null)
+    try {
+      const okUrl = await testServerConnection(serverInput)
+      await updateServerUrl(okUrl)
+      setServerInput(okUrl)
+      setConnStatus(`Kết nối thành công tới ${okUrl}`)
+    } catch (err) {
+      setErrorMessage(formatNetworkError(err))
+    } finally {
+      setTestingConn(false)
+    }
+  }
 
   const handleSubmitLogin = async () => {
     if (!username.trim() || !password) {
@@ -41,14 +83,13 @@ export function LoginScreen() {
 
     setLoading(true)
     setErrorMessage(null)
+    setConnStatus(null)
 
     try {
       await updateServerUrl(serverInput)
       await login(username, password)
     } catch (err) {
-      const message =
-        err instanceof Error ? err.message : 'Không thể kết nối tới máy chủ.'
-      setErrorMessage(message)
+      setErrorMessage(formatNetworkError(err))
     } finally {
       setLoading(false)
     }
@@ -136,22 +177,50 @@ export function LoginScreen() {
               </Text>
             </TouchableOpacity>
 
+            {connStatus && (
+              <View style={styles.successBox}>
+                <Ionicons name="checkmark-circle" size={18} color="#007A55" />
+                <Text style={styles.successText}>{connStatus}</Text>
+              </View>
+            )}
+
             {showServerConfig && (
               <View style={styles.serverConfigBox}>
                 <Text style={styles.label}>Địa chỉ Backend API</Text>
                 <TextInput
                   value={serverInput}
                   onChangeText={setServerInput}
-                  placeholder="http://192.168.1.10:8080/api/v1"
+                  placeholder={detectDefaultServerUrl()}
                   autoCapitalize="none"
                   autoCorrect={false}
                   keyboardType="url"
                   style={styles.input}
                   placeholderTextColor="#9CA3AF"
                 />
+                <View style={styles.serverActionRow}>
+                  <TouchableOpacity
+                    onPress={() => setServerInput(detectDefaultServerUrl())}
+                    style={styles.detectBtn}
+                  >
+                    <Text style={styles.detectBtnText}>Lấy IP tự động</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    onPress={() => void handleTestConnection()}
+                    disabled={testingConn}
+                    style={styles.testConnBtn}
+                  >
+                    {testingConn ? (
+                      <ActivityIndicator size="small" color="#FFFFFF" />
+                    ) : (
+                      <Text style={styles.testConnBtnText}>
+                        Kiểm tra kết nối
+                      </Text>
+                    )}
+                  </TouchableOpacity>
+                </View>
                 <Text style={styles.helperText}>
                   Nhập IP máy tính đang chạy Spring Boot cùng mạng Wi-Fi (VD:
-                  http://192.168.1.15:8080/api/v1).
+                  http://192.168.2.11:8080/api/v1).
                 </Text>
               </View>
             )}
@@ -243,6 +312,55 @@ const styles = StyleSheet.create({
     fontSize: 13,
     color: '#DC2626',
     fontWeight: '500',
+  },
+  successBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    backgroundColor: '#EBF5F1',
+    borderWidth: 1,
+    borderColor: '#BFE3D5',
+    borderRadius: 10,
+    padding: 10,
+  },
+  successText: {
+    flex: 1,
+    fontSize: 13,
+    color: '#007A55',
+    fontWeight: '600',
+  },
+  serverActionRow: {
+    flexDirection: 'row',
+    gap: 8,
+    marginTop: 2,
+  },
+  detectBtn: {
+    flex: 1,
+    height: 38,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: '#D9DDE3',
+    backgroundColor: '#FFFFFF',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  detectBtnText: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: '#111827',
+  },
+  testConnBtn: {
+    flex: 1.2,
+    height: 38,
+    borderRadius: 8,
+    backgroundColor: '#111827',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  testConnBtnText: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: '#FFFFFF',
   },
   fieldGroup: {
     gap: 6,
