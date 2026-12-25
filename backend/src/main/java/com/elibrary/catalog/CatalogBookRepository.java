@@ -13,6 +13,13 @@ public interface CatalogBookRepository extends JpaRepository<CatalogBook, Long> 
     Optional<CatalogBook> findByIsbn(String isbn);
 
     @Query("""
+            SELECT b FROM CatalogBook b
+            WHERE b.isbn IS NOT NULL
+              AND UPPER(REPLACE(REPLACE(b.isbn, '-', ''), ' ', '')) = :normalizedIsbn
+            """)
+    Optional<CatalogBook> findByNormalizedIsbn(@Param("normalizedIsbn") String normalizedIsbn);
+
+    @Query("""
             SELECT DISTINCT b FROM CatalogBook b
             LEFT JOIN b.authors a
             LEFT JOIN b.category c

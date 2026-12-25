@@ -64,6 +64,17 @@ export interface IsbnLookupResponse {
   source: 'CATALOG' | 'OPEN_LIBRARY' | 'GOOGLE_BOOKS' | 'NONE' | string
 }
 
+export interface BookImageAnalysisResponse {
+  provider: 'OPENAI' | 'GEMINI' | string
+  title?: string | null
+  authors: string[]
+  publisher?: string | null
+  publishYear?: number | null
+  isbn?: string | null
+  description?: string | null
+  matchedBooks: CatalogBook[]
+}
+
 export type InventoryAuditStatus = 'IN_PROGRESS' | 'COMPLETED'
 export type AuditItemMatchStatus = 'MISSING' | 'MATCHED' | 'UNEXPECTED'
 

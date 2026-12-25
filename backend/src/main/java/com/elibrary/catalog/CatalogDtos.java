@@ -70,4 +70,15 @@ public final class CatalogDtos {
             Integer suggestedPublishYear,
             String source
     ) {}
+
+    public record BookImageAnalysisResponse(
+            String provider,
+            String title,
+            List<String> authors,
+            String publisher,
+            Integer publishYear,
+            String isbn,
+            String description,
+            List<CatalogBookResponse> matchedBooks
+    ) {}
 }

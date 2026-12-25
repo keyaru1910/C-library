@@ -2,11 +2,13 @@ import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { api } from '../api'
 import { BarcodeCameraScanner } from '../components/BarcodeCameraScanner'
 import { BookLabelCard } from '../components/BookLabelCard'
+import { BookPhotoCapture } from '../components/BookPhotoCapture'
 import { BarcodeIcon, RefreshIcon } from '../components/Icons'
 import { StatusBadge } from '../components/StatusBadge'
 import type {
   AuditItemMatchStatus,
   BookCopy,
+  BookImageAnalysisResponse,
   CatalogBook,
   CategoryDto,
   CopyStatus,
@@ -14,6 +16,7 @@ import type {
   IsbnLookupResponse,
   Loan,
   LoanItem,
+  PageResponse,
   Reader,
 } from '../types/library'
 import {
@@ -59,8 +62,26 @@ export function ScannerDeskPage() {
   const [borrowCopies, setBorrowCopies] = useState<BookCopy[]>([])
   const [borrowNote, setBorrowNote] = useState('')
 
-  // Trạng thái cho chế độ Tra cứu bản sao
+  // Trạng thái cho chế độ Trả nhanh (hiển thị sách vừa trả)
+  const [lastReturnedInfo, setLastReturnedInfo] = useState<{
+    loanItem: LoanItem
+    copy: BookCopy | null
+    book: CatalogBook | null
+  } | null>(null)
+
+  // Trạng thái cho chế độ Tra cứu sách (theo mã bản sao hoặc ISBN)
   const [inspectedCopy, setInspectedCopy] = useState<BookCopy | null>(null)
+  const [inspectedBook, setInspectedBook] = useState<CatalogBook | null>(null)
+  const [inspectedBookCopies, setInspectedBookCopies] = useState<BookCopy[]>([])
+  const [inspectedIsbnSuggestion, setInspectedIsbnSuggestion] =
+    useState<IsbnLookupResponse | null>(null)
+  const [quickSearchKeyword, setQuickSearchKeyword] = useState('')
+  const [quickSearchResults, setQuickSearchResults] = useState<CatalogBook[]>(
+    []
+  )
+  const [quickSearching, setQuickSearching] = useState(false)
+  const [photoSearchResult, setPhotoSearchResult] =
+    useState<BookImageAnalysisResponse | null>(null)
 
   // Trạng thái cho chế độ Nhập kho ISBN
   const [isbnLookup, setIsbnLookup] = useState<IsbnLookupResponse | null>(null)
@@ -131,6 +152,19 @@ export function ScannerDeskPage() {
     const text = `Đã trả "${returned.bookTitle}" (${returned.barcode}) — Phiếu ${returned.loanCode}`
     setFeedback({ type: 'ok', text })
     pushHistory(barcode, true, text, `Trạng thái: ${statusLabel}`)
+
+    // Lấy thêm thông tin bản sao và đầu sách để hiển thị thẻ sách vừa trả
+    try {
+      const copy = await api<BookCopy>(
+        `/copies/barcode/${encodeURIComponent(returned.barcode)}`
+      )
+      const book = await api<CatalogBook>(`/catalog/books/${copy.bookId}`).catch(
+        () => null
+      )
+      setLastReturnedInfo({ loanItem: returned, copy, book })
+    } catch {
+      setLastReturnedInfo({ loanItem: returned, copy: null, book: null })
+    }
   }
 
   const handleBorrowScan = async (code: string) => {
@@ -186,15 +220,185 @@ export function ScannerDeskPage() {
     }
   }
 
-  const handleInspectScan = async (barcode: string) => {
-    const copy = await api<BookCopy>(
-      `/copies/barcode/${encodeURIComponent(barcode)}`
+  const applyIsbnSuggestionToForm = (result: IsbnLookupResponse) => {
+    setIsbnLookup(result)
+    setCreatedCopyLabel(null)
+    setNewCopyBarcode(generateCopyBarcode(result.isbn))
+    setNewTitle(result.suggestedTitle ?? '')
+    setNewDescription(result.suggestedDescription ?? '')
+    setNewPublishYear(
+      result.suggestedPublishYear ? String(result.suggestedPublishYear) : ''
     )
-    setInspectedCopy(copy)
-    const badge = getCopyStatusBadge(copy.status).label
-    const text = `Tìm thấy "${copy.bookTitle}" (${copy.barcode}) — ${badge}`
-    setFeedback({ type: 'ok', text })
-    pushHistory(barcode, true, text)
+    setNewShelfLocation('')
+    setNewCategoryId('')
+  }
+
+  const handleQuickCatalogSearch = async (keyword: string) => {
+    const trimmed = keyword.trim()
+    setQuickSearchKeyword(keyword)
+    if (!trimmed) {
+      setQuickSearchResults([])
+      return
+    }
+    setQuickSearching(true)
+    try {
+      const page = await api<PageResponse<CatalogBook>>(
+        `/catalog/books?keyword=${encodeURIComponent(trimmed)}&size=6`
+      )
+      setQuickSearchResults(page.content)
+    } catch {
+      setQuickSearchResults([])
+    } finally {
+      setQuickSearching(false)
+    }
+  }
+
+  const handleAnalyzePhotos = async (
+    frontImage: File,
+    backImage?: File | null
+  ) => {
+    if (busy) return
+    setBusy(true)
+    setFeedback(null)
+    try {
+      const formData = new FormData()
+      formData.append('frontImage', frontImage)
+      if (backImage) {
+        formData.append('backImage', backImage)
+      }
+
+      const result = await api<BookImageAnalysisResponse>(
+        '/catalog/analyze-images',
+        {
+          method: 'POST',
+          body: formData,
+        }
+      )
+
+      const providerLabel = result.provider === 'OPENAI' ? 'GPT' : 'Gemini'
+
+      if (mode === 'inspect') {
+        setInspectedCopy(null)
+        setInspectedBook(null)
+        setInspectedBookCopies([])
+        setInspectedIsbnSuggestion(null)
+        setPhotoSearchResult(result)
+
+        if (result.matchedBooks.length > 0) {
+          await handleSelectBookInInspect(result.matchedBooks[0])
+          const text = `[${providerLabel}] Tìm thấy ${result.matchedBooks.length} đầu sách khớp: "${result.matchedBooks[0].title}"`
+          setFeedback({ type: 'ok', text })
+          pushHistory(result.title || 'Ảnh bìa', true, text)
+        } else {
+          const text = result.title
+            ? `[${providerLabel}] Đọc được "${result.title}" nhưng chưa có trong kho thư viện`
+            : `[${providerLabel}] Không đọc rõ tên sách từ ảnh`
+          setFeedback({ type: result.title ? 'ok' : 'err', text })
+          pushHistory(result.title || 'Ảnh bìa', Boolean(result.title), text)
+        }
+        return
+      }
+
+      // Chế độ Thêm sách (chụp 2 mặt)
+      const matched = result.matchedBooks[0] ?? null
+      const normalizedIsbn = result.isbn ?? ''
+      setCreatedCopyLabel(null)
+      setNewCopyBarcode(generateCopyBarcode(normalizedIsbn || 'BOOK'))
+      setNewTitle(result.title ?? '')
+      setNewDescription(result.description ?? '')
+      setNewPublishYear(result.publishYear ? String(result.publishYear) : '')
+      setNewShelfLocation('')
+      setNewCategoryId('')
+
+      setIsbnLookup({
+        isbn: normalizedIsbn,
+        existsInCatalog: Boolean(matched),
+        existingBook: matched,
+        suggestedTitle: result.title ?? null,
+        suggestedDescription: result.description ?? null,
+        suggestedAuthors: result.authors ?? [],
+        suggestedPublisher: result.publisher ?? null,
+        suggestedPublishYear: result.publishYear ?? null,
+        source: result.provider,
+      })
+
+      const text = matched
+        ? `[${providerLabel}] Đã có trong kho: "${matched.title}" — có thể thêm bản sao mới`
+        : `[${providerLabel}] Đã trích xuất thông tin "${result.title ?? 'sách mới'}", vui lòng kiểm tra và lưu`
+      setFeedback({ type: 'ok', text })
+      pushHistory(normalizedIsbn || result.title || 'Ảnh 2 mặt', true, text)
+    } catch (err) {
+      const msg =
+        err instanceof Error ? err.message : 'Không phân tích được ảnh bìa'
+      setFeedback({ type: 'err', text: msg })
+      pushHistory('Ảnh bìa', false, msg)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const handleSelectBookInInspect = async (book: CatalogBook) => {
+    setInspectedIsbnSuggestion(null)
+    setInspectedCopy(null)
+    setInspectedBook(book)
+    const copiesPage = await api<PageResponse<BookCopy>>(
+      `/copies?bookId=${book.id}&size=20`
+    ).catch(() => null)
+    setInspectedBookCopies(copiesPage?.content ?? [])
+    setQuickSearchResults([])
+    setQuickSearchKeyword('')
+  }
+
+  const handleInspectScan = async (rawCode: string) => {
+    setInspectedCopy(null)
+    setInspectedBook(null)
+    setInspectedBookCopies([])
+    setInspectedIsbnSuggestion(null)
+
+    try {
+      const copy = await api<BookCopy>(
+        `/copies/barcode/${encodeURIComponent(rawCode)}`
+      )
+      setInspectedCopy(copy)
+      const book = await api<CatalogBook>(`/catalog/books/${copy.bookId}`).catch(
+        () => null
+      )
+      setInspectedBook(book)
+      const badge = getCopyStatusBadge(copy.status).label
+      const text = `Tìm thấy "${copy.bookTitle}" (${copy.barcode}) — ${badge}`
+      setFeedback({ type: 'ok', text })
+      pushHistory(rawCode, true, text)
+      return
+    } catch (copyErr) {
+      // Nếu không phải mã vạch bản sao, thử tra cứu theo mã ISBN trên bìa sách
+      const normalizedIsbn = rawCode.replace(/[-\s]/g, '')
+      const looksLikeIsbn = /^(97[89])?\d{9}[\dXx]$/.test(normalizedIsbn)
+      if (!looksLikeIsbn) {
+        throw copyErr
+      }
+
+      const isbnResult = await api<IsbnLookupResponse>(
+        `/catalog/isbn/${encodeURIComponent(normalizedIsbn)}`
+      )
+      if (isbnResult.existsInCatalog && isbnResult.existingBook) {
+        setInspectedBook(isbnResult.existingBook)
+        const copiesPage = await api<PageResponse<BookCopy>>(
+          `/copies?bookId=${isbnResult.existingBook.id}&size=20`
+        ).catch(() => null)
+        setInspectedBookCopies(copiesPage?.content ?? [])
+        const text = `Tìm thấy đầu sách theo ISBN ${isbnResult.isbn}: "${isbnResult.existingBook.title}"`
+        setFeedback({ type: 'ok', text })
+        pushHistory(rawCode, true, text)
+        return
+      }
+
+      setInspectedIsbnSuggestion(isbnResult)
+      const text = isbnResult.suggestedTitle
+        ? `ISBN ${isbnResult.isbn} chưa có trong kho (gợi ý: "${isbnResult.suggestedTitle}")`
+        : `ISBN ${isbnResult.isbn} chưa có trong danh mục thư viện`
+      setFeedback({ type: 'ok', text })
+      pushHistory(rawCode, true, text)
+    }
   }
 
   const handleIsbnScan = async (rawIsbn: string) => {
@@ -482,15 +686,15 @@ export function ScannerDeskPage() {
   }
 
   return (
-    <div className="max-w-4xl mx-auto space-y-4">
-      {/* Thanh chọn chế độ quét */}
-      <div className="bg-white border border-[#D9DDE3] rounded-xl p-2 grid grid-cols-2 sm:grid-cols-5 gap-2">
+    <div className="max-w-4xl mx-auto space-y-3 sm:space-y-4">
+      {/* Thanh chọn chế độ quét & chụp (cuộn ngang 1 dòng gọn trên điện thoại) */}
+      <div className="bg-white border border-[#D9DDE3] rounded-xl p-1.5 flex sm:grid sm:grid-cols-5 gap-1.5 overflow-x-auto">
         {(
           [
             { id: 'return', label: 'Trả nhanh' },
             { id: 'borrow', label: 'Mượn nhanh' },
-            { id: 'inspect', label: 'Tra cứu sách' },
-            { id: 'isbn', label: 'Nhập kho ISBN' },
+            { id: 'inspect', label: 'Tra cứu ảnh' },
+            { id: 'isbn', label: 'Thêm sách 2 mặt' },
             { id: 'audit', label: 'Kiểm kê kho' },
           ] as const
         ).map((tab) => {
@@ -503,7 +707,7 @@ export function ScannerDeskPage() {
                 setMode(tab.id)
                 setFeedback(null)
               }}
-              className={`py-2.5 px-3 rounded-lg text-sm font-semibold transition-colors ${
+              className={`min-h-[42px] px-3.5 sm:px-2 py-2 rounded-lg text-xs sm:text-sm font-semibold whitespace-nowrap shrink-0 transition-colors ${
                 active
                   ? 'bg-[#007A55] text-white shadow-sm'
                   : 'text-[#5B6472] hover:bg-[#F3F4F6] hover:text-[#111827]'
@@ -515,16 +719,30 @@ export function ScannerDeskPage() {
         })}
       </div>
 
-      {/* Camera quét mã */}
-      <BarcodeCameraScanner
-        onDetected={(code) => void processScannedCode(code)}
-        paused={busy}
-      />
+      {/* Camera quét mã (cho Mượn / Trả / Kiểm kê) hoặc Chụp ảnh bìa AI (cho Tra cứu / Thêm sách) */}
+      {mode === 'inspect' ? (
+        <BookPhotoCapture
+          variant="single"
+          onAnalyze={handleAnalyzePhotos}
+          loading={busy}
+        />
+      ) : mode === 'isbn' ? (
+        <BookPhotoCapture
+          variant="double"
+          onAnalyze={handleAnalyzePhotos}
+          loading={busy}
+        />
+      ) : (
+        <BarcodeCameraScanner
+          onDetected={(code) => void processScannedCode(code)}
+          paused={busy}
+        />
+      )}
 
       {/* Ô nhập tay / máy quét USB/Bluetooth */}
       <form
         onSubmit={handleManualSubmit}
-        className="bg-white border border-[#D9DDE3] rounded-xl p-4 flex flex-col sm:flex-row gap-2"
+        className="bg-white border border-[#D9DDE3] rounded-xl p-3 sm:p-4 flex flex-col sm:flex-row gap-2"
       >
         <div className="relative flex-1">
           <BarcodeIcon className="w-4 h-4 text-[#5B6472] absolute left-3 top-1/2 -translate-y-1/2" />
@@ -537,16 +755,18 @@ export function ScannerDeskPage() {
               mode === 'borrow' && !activeReader
                 ? 'Quét hoặc nhập mã thẻ bạn đọc (VD: HS001)...'
                 : mode === 'isbn'
-                  ? 'Quét hoặc nhập mã ISBN trên bìa sau sách (VD: 9786042100007)...'
-                  : 'Quét hoặc nhập mã vạch bản sách (VD: COPY-001)...'
+                  ? 'Hoặc nhập mã ISBN trên bìa sau (VD: 9786042100007)...'
+                  : mode === 'inspect'
+                    ? 'Hoặc nhập mã vạch / ISBN (VD: COPY-001, 978...)...'
+                    : 'Quét hoặc nhập mã vạch bản sách (VD: COPY-001)...'
             }
-            className="w-full pl-9 pr-3 py-2.5 text-sm border border-[#D9DDE3] rounded-lg focus:outline-none focus:ring-2 focus:ring-[#007A55]/30 focus:border-[#007A55]"
+            className="w-full min-h-[42px] pl-9 pr-3 py-2 text-sm border border-[#D9DDE3] rounded-lg focus:outline-none focus:ring-2 focus:ring-[#007A55]/30 focus:border-[#007A55]"
           />
         </div>
         <button
           type="submit"
           disabled={busy || !manualCode.trim()}
-          className="px-4 py-2.5 rounded-lg text-sm font-semibold bg-[#111827] text-white hover:bg-[#1F2937] disabled:opacity-50 transition-colors"
+          className="min-h-[42px] px-4 py-2 rounded-lg text-sm font-semibold bg-[#111827] text-white hover:bg-[#1F2937] disabled:opacity-50 transition-colors"
         >
           {busy ? 'Đang xử lý...' : 'Xác nhận mã'}
         </button>
@@ -566,6 +786,52 @@ export function ScannerDeskPage() {
       )}
 
       {/* Khu vực chi tiết theo từng chế độ */}
+      {mode === 'return' && lastReturnedInfo && (
+        <div className="bg-white border border-[#D9DDE3] rounded-xl p-4 space-y-2">
+          <div className="flex flex-wrap items-start justify-between gap-2">
+            <div>
+              <span className="inline-block text-[11px] font-semibold uppercase tracking-wide text-[#007A55]">
+                Sách vừa trả · Phiếu {lastReturnedInfo.loanItem.loanCode}
+              </span>
+              <h3 className="text-base font-semibold text-[#111827]">
+                {lastReturnedInfo.book?.title ??
+                  lastReturnedInfo.loanItem.bookTitle}
+              </h3>
+              <p className="text-xs text-[#5B6472]">
+                Mã bản sao:{' '}
+                <strong>{lastReturnedInfo.loanItem.barcode}</strong>
+                {lastReturnedInfo.book?.isbn
+                  ? ` · ISBN: ${lastReturnedInfo.book.isbn}`
+                  : ''}
+                {lastReturnedInfo.book?.shelfLocation
+                  ? ` · Vị trí: ${lastReturnedInfo.book.shelfLocation}`
+                  : ''}
+              </p>
+            </div>
+            <StatusBadge
+              badge={getLoanItemStatusBadge(lastReturnedInfo.loanItem.status)}
+            />
+          </div>
+          {lastReturnedInfo.book && (
+            <div className="text-xs text-[#5B6472] pt-1 border-t border-[#E5E7EB] flex flex-wrap gap-x-4 gap-y-1">
+              {lastReturnedInfo.book.authors.length > 0 && (
+                <span>
+                  Tác giả:{' '}
+                  {lastReturnedInfo.book.authors.map((a) => a.name).join(', ')}
+                </span>
+              )}
+              {lastReturnedInfo.book.category?.name && (
+                <span>Thể loại: {lastReturnedInfo.book.category.name}</span>
+              )}
+              <span>
+                Kho hiện có: {lastReturnedInfo.book.availableCopies}/
+                {lastReturnedInfo.book.totalCopies} bản
+              </span>
+            </div>
+          )}
+        </div>
+      )}
+
       {mode === 'borrow' && (
         <div className="bg-white border border-[#D9DDE3] rounded-xl p-4 space-y-4">
           <div className="flex items-center justify-between gap-2">
@@ -668,43 +934,299 @@ export function ScannerDeskPage() {
         </div>
       )}
 
-      {mode === 'inspect' && inspectedCopy && (
-        <div className="bg-white border border-[#D9DDE3] rounded-xl p-4 space-y-3">
-          <div className="flex flex-wrap items-start justify-between gap-2">
-            <div>
-              <h3 className="text-base font-semibold text-[#111827]">
-                {inspectedCopy.bookTitle}
-              </h3>
-              <p className="text-xs text-[#5B6472]">
-                Mã bản sao: <strong>{inspectedCopy.barcode}</strong>
-                {inspectedCopy.bookIsbn
-                  ? ` · ISBN: ${inspectedCopy.bookIsbn}`
-                  : ''}
-              </p>
-            </div>
-            <StatusBadge badge={getCopyStatusBadge(inspectedCopy.status)} />
-          </div>
+      {mode === 'inspect' &&
+        (inspectedCopy ||
+          inspectedBook ||
+          inspectedIsbnSuggestion ||
+          photoSearchResult) && (
+          <div className="bg-white border border-[#D9DDE3] rounded-xl p-4 space-y-3">
+            {inspectedCopy ? (
+              <>
+                <div className="flex flex-wrap items-start justify-between gap-2">
+                  <div>
+                    <h3 className="text-base font-semibold text-[#111827]">
+                      {inspectedBook?.title ?? inspectedCopy.bookTitle}
+                    </h3>
+                    <p className="text-xs text-[#5B6472]">
+                      Mã bản sao: <strong>{inspectedCopy.barcode}</strong>
+                      {inspectedCopy.bookIsbn
+                        ? ` · ISBN: ${inspectedCopy.bookIsbn}`
+                        : ''}
+                      {inspectedBook?.shelfLocation
+                        ? ` · Vị trí: ${inspectedBook.shelfLocation}`
+                        : ''}
+                    </p>
+                  </div>
+                  <StatusBadge badge={getCopyStatusBadge(inspectedCopy.status)} />
+                </div>
 
-          <div className="pt-2 border-t border-[#E5E7EB]">
-            <div className="text-xs font-medium text-[#5B6472] mb-2">
-              Cập nhật nhanh trạng thái bản sao:
-            </div>
-            <div className="flex flex-wrap gap-2">
-              {COPY_STATUS_ACTIONS.map((action) => (
-                <button
-                  key={action.value}
-                  type="button"
-                  disabled={busy || inspectedCopy.status === action.value}
-                  onClick={() => void handleQuickUpdateStatus(action.value)}
-                  className="px-3 py-1.5 rounded-lg text-xs font-medium border border-[#D9DDE3] bg-white hover:bg-[#F3F4F6] disabled:opacity-40 transition-colors"
-                >
-                  {action.label}
-                </button>
-              ))}
-            </div>
+                {inspectedBook && (
+                  <div className="text-xs text-[#5B6472] space-y-1 pt-2 border-t border-[#E5E7EB]">
+                    <div className="flex flex-wrap gap-x-4 gap-y-1">
+                      {inspectedBook.authors.length > 0 && (
+                        <span>
+                          Tác giả:{' '}
+                          <strong className="text-[#111827]">
+                            {inspectedBook.authors
+                              .map((a) => a.name)
+                              .join(', ')}
+                          </strong>
+                        </span>
+                      )}
+                      {inspectedBook.category?.name && (
+                        <span>
+                          Thể loại:{' '}
+                          <strong className="text-[#111827]">
+                            {inspectedBook.category.name}
+                          </strong>
+                        </span>
+                      )}
+                      {inspectedBook.publisher?.name && (
+                        <span>NXB: {inspectedBook.publisher.name}</span>
+                      )}
+                      {inspectedBook.publishYear && (
+                        <span>Năm XB: {inspectedBook.publishYear}</span>
+                      )}
+                      <span>
+                        Tồn kho: {inspectedBook.availableCopies}/
+                        {inspectedBook.totalCopies} bản sẵn sàng
+                      </span>
+                    </div>
+                    {inspectedBook.description && (
+                      <p className="text-[#5B6472] line-clamp-2">
+                        {inspectedBook.description}
+                      </p>
+                    )}
+                  </div>
+                )}
+
+                <div className="pt-2 border-t border-[#E5E7EB]">
+                  <div className="text-xs font-medium text-[#5B6472] mb-2">
+                    Cập nhật nhanh trạng thái bản sao:
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    {COPY_STATUS_ACTIONS.map((action) => (
+                      <button
+                        key={action.value}
+                        type="button"
+                        disabled={busy || inspectedCopy.status === action.value}
+                        onClick={() => void handleQuickUpdateStatus(action.value)}
+                        className="px-3 py-1.5 rounded-lg text-xs font-medium border border-[#D9DDE3] bg-white hover:bg-[#F3F4F6] disabled:opacity-40 transition-colors"
+                      >
+                        {action.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </>
+            ) : inspectedBook ? (
+              <>
+                <div className="flex flex-wrap items-start justify-between gap-2">
+                  <div>
+                    <span className="inline-block text-[11px] font-semibold uppercase tracking-wide text-[#007A55]">
+                      Đầu sách theo ISBN {inspectedBook.isbn}
+                    </span>
+                    <h3 className="text-base font-semibold text-[#111827]">
+                      {inspectedBook.title}
+                    </h3>
+                    <div className="text-xs text-[#5B6472] flex flex-wrap gap-x-4 gap-y-1 mt-1">
+                      {inspectedBook.authors.length > 0 && (
+                        <span>
+                          Tác giả:{' '}
+                          {inspectedBook.authors.map((a) => a.name).join(', ')}
+                        </span>
+                      )}
+                      {inspectedBook.category?.name && (
+                        <span>Thể loại: {inspectedBook.category.name}</span>
+                      )}
+                      {inspectedBook.shelfLocation && (
+                        <span>Vị trí: {inspectedBook.shelfLocation}</span>
+                      )}
+                      <span>
+                        Sẵn sàng: {inspectedBook.availableCopies}/
+                        {inspectedBook.totalCopies} bản
+                      </span>
+                    </div>
+                  </div>
+                </div>
+
+                {inspectedBookCopies.length > 0 && (
+                  <div className="pt-2 border-t border-[#E5E7EB] space-y-2">
+                    <div className="text-xs font-medium text-[#5B6472]">
+                      Danh sách bản sao trong kho ({inspectedBookCopies.length}):
+                    </div>
+                    <ul className="divide-y divide-[#E5E7EB] border border-[#E5E7EB] rounded-lg max-h-52 overflow-y-auto">
+                      {inspectedBookCopies.map((copy) => (
+                        <li
+                          key={copy.id}
+                          className="px-3 py-2 flex items-center justify-between gap-2 text-xs"
+                        >
+                          <span className="font-mono font-medium text-[#111827]">
+                            {copy.barcode}
+                          </span>
+                          <StatusBadge badge={getCopyStatusBadge(copy.status)} />
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+              </>
+            ) : inspectedIsbnSuggestion ? (
+              <div className="space-y-3">
+                  <div>
+                    <span className="inline-block text-[11px] font-semibold uppercase tracking-wide text-[#B45309]">
+                      Chưa có trong thư viện · ISBN{' '}
+                      {inspectedIsbnSuggestion.isbn}
+                    </span>
+                    <h3 className="text-base font-semibold text-[#111827]">
+                      {inspectedIsbnSuggestion.suggestedTitle ||
+                        'Không tìm thấy tên sách tự động'}
+                    </h3>
+                    {inspectedIsbnSuggestion.suggestedAuthors.length > 0 && (
+                      <p className="text-xs text-[#5B6472]">
+                        Tác giả:{' '}
+                        {inspectedIsbnSuggestion.suggestedAuthors.join(', ')}
+                      </p>
+                    )}
+                    {inspectedIsbnSuggestion.suggestedDescription && (
+                      <p className="text-xs text-[#5B6472] mt-1 line-clamp-2">
+                        {inspectedIsbnSuggestion.suggestedDescription}
+                      </p>
+                    )}
+                  </div>
+
+                  <div className="flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        applyIsbnSuggestionToForm(inspectedIsbnSuggestion)
+                        setMode('isbn')
+                      }}
+                      className="px-3.5 py-2 rounded-lg text-xs font-semibold bg-[#007A55] text-white hover:bg-[#006647] transition-colors"
+                    >
+                      Chuyển sang Nhập kho ISBN
+                    </button>
+                    <a
+                      href={`https://www.google.com/search?q=${encodeURIComponent(`ISBN ${inspectedIsbnSuggestion.isbn}`)}`}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="px-3.5 py-2 rounded-lg text-xs font-medium border border-[#D9DDE3] text-[#111827] hover:bg-[#F3F4F6] transition-colors"
+                    >
+                      Tra Google theo mã này
+                    </a>
+                  </div>
+
+                  {!inspectedIsbnSuggestion.suggestedTitle && (
+                    <div className="pt-3 border-t border-[#E5E7EB] space-y-2">
+                      <p className="text-xs text-[#5B6472]">
+                        API quốc tế (Open Library / Google Books) chưa có dữ liệu
+                        cho mã này. Bạn có thể gõ tên sách để tìm nhanh trong kho:
+                      </p>
+                      <input
+                        type="text"
+                        value={quickSearchKeyword}
+                        onChange={(e) =>
+                          void handleQuickCatalogSearch(e.target.value)
+                        }
+                        placeholder="Gõ tên sách hoặc tác giả trong kho..."
+                        className="w-full px-3 py-2 text-xs border border-[#D9DDE3] rounded-lg focus:outline-none focus:ring-2 focus:ring-[#007A55]/30 focus:border-[#007A55]"
+                      />
+                      {quickSearching && (
+                        <div className="text-xs text-[#5B6472]">
+                          Đang tìm trong kho...
+                        </div>
+                      )}
+                      {quickSearchResults.length > 0 && (
+                        <ul className="divide-y divide-[#E5E7EB] border border-[#E5E7EB] rounded-lg">
+                          {quickSearchResults.map((book) => (
+                            <li
+                              key={book.id}
+                              className="px-3 py-2 flex items-center justify-between gap-2 text-xs"
+                            >
+                              <div>
+                                <div className="font-medium text-[#111827]">
+                                  {book.title}
+                                </div>
+                                <div className="text-[#5B6472]">
+                                  {book.isbn ? `ISBN: ${book.isbn} · ` : ''}
+                                  {book.availableCopies}/{book.totalCopies} bản
+                                </div>
+                              </div>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  void handleSelectBookInInspect(book)
+                                }
+                                className="px-2.5 py-1 rounded bg-[#EBF5F1] text-[#007A55] font-semibold hover:bg-[#D1FAE5]"
+                              >
+                                Xem sách
+                              </button>
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                    </div>
+                  )}
+                </div>
+              ) : (
+              photoSearchResult && (
+                <div className="space-y-3">
+                  <div>
+                    <span className="inline-block text-[11px] font-semibold uppercase tracking-wide text-[#B45309]">
+                      AI ({photoSearchResult.provider === 'OPENAI' ? 'GPT' : 'Gemini'}) · Chưa tìm thấy trong kho
+                    </span>
+                    <h3 className="text-base font-semibold text-[#111827]">
+                      {photoSearchResult.title || 'Chưa đọc được tên sách từ ảnh'}
+                    </h3>
+                    {photoSearchResult.authors.length > 0 && (
+                      <p className="text-xs text-[#5B6472]">
+                        Tác giả: {photoSearchResult.authors.join(', ')}
+                      </p>
+                    )}
+                    {photoSearchResult.isbn && (
+                      <p className="text-xs text-[#5B6472]">
+                        ISBN: {photoSearchResult.isbn}
+                      </p>
+                    )}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const normIsbn = photoSearchResult.isbn ?? ''
+                      setIsbnLookup({
+                        isbn: normIsbn,
+                        existsInCatalog: false,
+                        existingBook: null,
+                        suggestedTitle: photoSearchResult.title ?? null,
+                        suggestedDescription:
+                          photoSearchResult.description ?? null,
+                        suggestedAuthors: photoSearchResult.authors ?? [],
+                        suggestedPublisher: photoSearchResult.publisher ?? null,
+                        suggestedPublishYear:
+                          photoSearchResult.publishYear ?? null,
+                        source: photoSearchResult.provider,
+                      })
+                      setNewTitle(photoSearchResult.title ?? '')
+                      setNewDescription(photoSearchResult.description ?? '')
+                      setNewPublishYear(
+                        photoSearchResult.publishYear
+                          ? String(photoSearchResult.publishYear)
+                          : ''
+                      )
+                      setNewCopyBarcode(
+                        generateCopyBarcode(normIsbn || 'BOOK')
+                      )
+                      setMode('isbn')
+                    }}
+                    className="px-3.5 py-2 rounded-lg text-xs font-semibold bg-[#007A55] text-white hover:bg-[#006647] transition-colors"
+                  >
+                    Chuyển sang Thêm sách mới
+                  </button>
+                </div>
+              )
+            )}
           </div>
-        </div>
-      )}
+        )}
 
       {mode === 'isbn' && isbnLookup && (
         <div className="space-y-4">
@@ -761,12 +1283,72 @@ export function ScannerDeskPage() {
                     Kiểm tra thông tin & tạo bản sao đầu tiên
                   </h3>
                 </div>
-                {isbnLookup.suggestedAuthors.length > 0 && (
-                  <span className="text-xs text-[#5B6472]">
-                    Gợi ý tác giả: {isbnLookup.suggestedAuthors.join(', ')}
-                  </span>
-                )}
+                <div className="flex items-center gap-2">
+                  {isbnLookup.suggestedAuthors.length > 0 && (
+                    <span className="text-xs text-[#5B6472]">
+                      Gợi ý tác giả: {isbnLookup.suggestedAuthors.join(', ')}
+                    </span>
+                  )}
+                  <a
+                    href={`https://www.google.com/search?q=${encodeURIComponent(`ISBN ${isbnLookup.isbn}`)}`}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="px-2.5 py-1 rounded-lg text-xs font-medium border border-[#D9DDE3] text-[#111827] hover:bg-[#F3F4F6] transition-colors"
+                  >
+                    Tra Google
+                  </a>
+                </div>
               </div>
+
+              {isbnLookup.source === 'NONE' && (
+                <div className="rounded-lg bg-[#FFFBEB] border border-[#FDE68A] p-3 text-xs text-[#92400E] space-y-2">
+                  <div>
+                    Không tự lấy được dữ liệu từ Open Library / Google Books
+                    (thường gặp với sách Việt Nam mã 893/978604 hoặc khi API bị
+                    giới hạn lượt gọi). Bạn có thể bấm <strong>Tra Google</strong>{' '}
+                    hoặc tìm nhanh sách đã có sẵn trong kho để thêm bản sao:
+                  </div>
+                  <input
+                    type="text"
+                    value={quickSearchKeyword}
+                    onChange={(e) =>
+                      void handleQuickCatalogSearch(e.target.value)
+                    }
+                    placeholder="Tìm nhanh đầu sách đã có trong kho theo tên..."
+                    className="w-full px-3 py-1.5 text-xs bg-white text-[#111827] border border-[#FCD34D] rounded-lg focus:outline-none"
+                  />
+                  {quickSearchResults.length > 0 && (
+                    <ul className="divide-y divide-[#FDE68A] bg-white border border-[#FCD34D] rounded-lg">
+                      {quickSearchResults.map((book) => (
+                        <li
+                          key={book.id}
+                          className="px-3 py-2 flex items-center justify-between gap-2 text-[#111827]"
+                        >
+                          <span>
+                            <strong>{book.title}</strong> ({book.totalCopies}{' '}
+                            bản)
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setIsbnLookup({
+                                ...isbnLookup,
+                                existsInCatalog: true,
+                                existingBook: book,
+                              })
+                              setQuickSearchResults([])
+                              setQuickSearchKeyword('')
+                            }}
+                            className="px-2.5 py-1 rounded bg-[#007A55] text-white font-semibold"
+                          >
+                            Chọn sách này
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+              )}
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div className="sm:col-span-2">

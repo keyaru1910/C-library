@@ -1,0 +1,44 @@
+{
+  "expo": {
+    "name": "C library",
+    "slug": "c-library-mobile",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "light",
+    "ios": {
+      "supportsTablet": true,
+      "infoPlist": {
+        "NSCameraUsageDescription": "C library cần quyền Camera để chụp ảnh bìa sách và nhận diện thông tin sách bằng AI.",
+        "NSPhotoLibraryUsageDescription": "C library cần quyền truy cập thư viện ảnh để chọn ảnh bìa sách có sẵn."
+      }
+    },
+    "android": {
+      "adaptiveIcon": {
+        "backgroundColor": "#EBF5F1",
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "backgroundImage": "./assets/android-icon-background.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png"
+      },
+      "permissions": ["CAMERA", "READ_MEDIA_IMAGES"],
+      "predictiveBackGestureEnabled": false
+    },
+    "plugins": [
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "Cho phép C library sử dụng camera để chụp ảnh bìa sách."
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Cho phép C library chọn ảnh bìa sách từ thư viện."
+        }
+      ]
+    ],
+    "web": {
+      "favicon": "./assets/favicon.png"
+    }
+  }
+}

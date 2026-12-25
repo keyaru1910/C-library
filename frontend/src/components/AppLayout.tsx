@@ -101,8 +101,8 @@ export function AppLayout() {
 
   return (
     <div className="min-h-screen flex flex-col md:flex-row bg-[#F6F7F8] text-[#111827]">
-      {/* Thanh điều hướng bên trái rộng 220px */}
-      <aside className="w-full md:w-[220px] md:fixed md:inset-y-0 bg-white border-b md:border-b-0 md:border-r border-[#D9DDE3] flex flex-col z-20">
+      {/* Thanh điều hướng bên trái rộng 220px (chỉ hiển thị trên màn hình >= md) */}
+      <aside className="hidden md:flex md:w-[220px] md:fixed md:inset-y-0 bg-white border-r border-[#D9DDE3] flex-col z-20">
         {/* Phần 1: Logo & Tên hệ thống (luôn 1 dòng, không có nút Đăng xuất bên cạnh) */}
         <div className="flex items-center px-4 h-[52px] border-b border-[#D9DDE3]">
           <div className="flex items-center gap-2.5 min-w-0">
@@ -114,7 +114,7 @@ export function AppLayout() {
         </div>
 
         {/* Phần 2: Menu điều hướng */}
-        <nav className="py-2 flex md:flex-col gap-0.5 overflow-x-auto">
+        <nav className="py-2 flex flex-col gap-0.5 overflow-y-auto">
           {navItems.map((item) => {
             const Icon = item.icon
             return (
@@ -189,6 +189,44 @@ export function AppLayout() {
 
       {/* Khu vực nội dung chính */}
       <div className="flex-1 md:ml-[220px] flex flex-col min-w-0">
+        {/* Top bar gọn nhẹ cho điện thoại */}
+        <header className="md:hidden h-[52px] bg-white border-b border-[#D9DDE3] px-3.5 flex items-center justify-between sticky top-0 z-20">
+          <div className="flex items-center gap-2 min-w-0">
+            <LibraryLogoIcon className="w-6 h-6 shrink-0" />
+            <span className="text-[15px] font-bold text-[#111827] truncate">
+              {pageTitle}
+            </span>
+          </div>
+          <div className="flex items-center gap-1.5 shrink-0">
+            {isOffline && (
+              <span className="px-2 py-0.5 rounded bg-[#FEF2F2] border border-[#FECACA] text-[#DC2626] text-[11px] font-semibold">
+                Offline
+              </span>
+            )}
+            <button
+              type="button"
+              onClick={() => setDarkMode((prev) => !prev)}
+              aria-label="Đổi giao diện sáng tối"
+              className="w-9 h-9 rounded-lg flex items-center justify-center text-[#5B6472] hover:bg-[#F6F7F8]"
+            >
+              {darkMode ? (
+                <SunIcon className="w-4 h-4 text-[#007A55]" />
+              ) : (
+                <MoonIcon className="w-4 h-4" />
+              )}
+            </button>
+            <button
+              type="button"
+              onClick={logout}
+              aria-label="Đăng xuất"
+              className="w-9 h-9 rounded-lg flex items-center justify-center text-[#5B6472] hover:text-[#DC2626] hover:bg-[#F6F7F8]"
+            >
+              <LogoutIcon className="w-4 h-4" />
+            </button>
+          </div>
+        </header>
+
+        {/* Header trên màn hình lớn */}
         <header className="hidden md:flex h-[52px] bg-white border-b border-[#D9DDE3] px-6 items-center justify-between sticky top-0 z-10">
           <h1 className="text-[18px] font-bold text-[#111827]">{pageTitle}</h1>
           <div className="flex items-center gap-3">
@@ -203,10 +241,49 @@ export function AppLayout() {
           </div>
         </header>
 
-        <main className="flex-1 p-4 md:p-5 max-w-7xl w-full mx-auto">
+        <main className="flex-1 p-3 sm:p-4 md:p-5 pb-20 md:pb-5 max-w-7xl w-full mx-auto">
           <Outlet />
         </main>
       </div>
+
+      {/* Thanh điều hướng dưới đáy màn hình cho điện thoại (Bottom Navigation) */}
+      <nav className="md:hidden fixed bottom-0 inset-x-0 z-30 bg-white border-t border-[#D9DDE3] flex items-stretch overflow-x-auto shadow-[0_-2px_10px_rgba(0,0,0,0.04)]">
+        {navItems.map((item) => {
+          const Icon = item.icon
+          const shortLabel =
+            item.to === '/circulation'
+              ? 'Mượn/Trả'
+              : item.to === '/scanner'
+                ? 'Chụp/Quét'
+                : item.to === '/catalog'
+                  ? 'Kho sách'
+                  : item.to === '/readers'
+                    ? 'Bạn đọc'
+                    : item.to === '/reservations'
+                      ? 'Đặt & Phạt'
+                      : item.to === '/reports'
+                        ? 'Báo cáo'
+                        : item.to === '/portal'
+                          ? 'Cổng đọc'
+                          : 'Nhật ký'
+          return (
+            <NavLink
+              key={item.to}
+              to={item.to}
+              className={({ isActive }) =>
+                `flex-1 min-w-[68px] flex flex-col items-center justify-center gap-1 py-2 px-1 text-[11px] transition-colors ${
+                  isActive
+                    ? 'text-[#007A55] font-semibold bg-[#EBF5F1]/60'
+                    : 'text-[#5B6472] font-medium'
+                }`
+              }
+            >
+              <Icon className="w-5 h-5 shrink-0" />
+              <span className="truncate max-w-full">{shortLabel}</span>
+            </NavLink>
+          )
+        })}
+      </nav>
     </div>
   )
 }

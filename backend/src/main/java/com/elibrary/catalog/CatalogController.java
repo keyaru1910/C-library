@@ -7,8 +7,10 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.web.PageableDefault;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
 
 import java.util.List;
 
@@ -22,11 +24,21 @@ public class CatalogController {
 
     private final CatalogService catalogService;
     private final IsbnLookupService isbnLookupService;
+    private final BookImageAnalysisService bookImageAnalysisService;
 
     @GetMapping("/isbn/{isbn}")
     @PreAuthorize("hasAnyRole('ADMIN', 'LIBRARIAN')")
     public IsbnLookupResponse lookupByIsbn(@PathVariable String isbn) {
         return isbnLookupService.lookup(isbn);
+    }
+
+    @PostMapping(value = "/analyze-images", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @PreAuthorize("hasAnyRole('ADMIN', 'LIBRARIAN')")
+    public BookImageAnalysisResponse analyzeBookImages(
+            @RequestPart("frontImage") MultipartFile frontImage,
+            @RequestPart(value = "backImage", required = false) MultipartFile backImage
+    ) {
+        return bookImageAnalysisService.analyzeBookImages(frontImage, backImage);
     }
 
     @GetMapping("/books")

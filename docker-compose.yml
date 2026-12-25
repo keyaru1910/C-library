@@ -33,6 +33,9 @@ services:
       JWT_SECRET: ${JWT_SECRET:-change-this-development-secret-key-to-at-least-32-characters}
       FRONTEND_URL: ${FRONTEND_URL:-http://localhost}
       UPLOAD_DIR: /app/uploads
+      GOOGLE_BOOKS_API_KEY: ${GOOGLE_BOOKS_API_KEY:-}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
     volumes:
       - elibrary_uploads:/app/uploads
 

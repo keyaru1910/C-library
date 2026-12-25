@@ -53,7 +53,7 @@ public class InventoryAuditService {
             auditItemRepository.saveAll(items);
         }
 
-        auditService.log(username, "CREATE_AUDIT", "INVENTORY_AUDIT", audit.getAuditCode(),
+        auditService.record(username, "CREATE_AUDIT", "INVENTORY_AUDIT", audit.getAuditCode(),
                 "Kệ: " + (normalizedShelf != null ? normalizedShelf : "Toàn kho") + ", dự kiến: " + items.size());
 
         return getAudit(audit.getId());
@@ -137,7 +137,7 @@ public class InventoryAuditService {
             audit.setStatus(InventoryAuditStatus.COMPLETED);
             audit.setCompletedAt(LocalDateTime.now());
             auditRepository.save(audit);
-            auditService.log(username, "COMPLETE_AUDIT", "INVENTORY_AUDIT", audit.getAuditCode(), "Đã chốt phiên kiểm kê");
+            auditService.record(username, "COMPLETE_AUDIT", "INVENTORY_AUDIT", audit.getAuditCode(), "Đã chốt phiên kiểm kê");
         }
         return getAudit(auditId);
     }
