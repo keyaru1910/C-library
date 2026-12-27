@@ -10,6 +10,8 @@ import java.math.BigDecimal;
 
 public interface FineRepository extends JpaRepository<Fine, Long> {
 
+    boolean existsByReaderId(Long readerId);
+
     boolean existsByReaderIdAndStatus(Long readerId, FineStatus status);
 
     @Query("SELECT COALESCE(SUM(f.amount), 0) FROM Fine f WHERE f.status = :status")

@@ -75,6 +75,43 @@ export interface BookCopy {
   createdAt: string
 }
 
+export type LoanItemStatus =
+  | 'PENDING_BORROW'
+  | 'BORROWED'
+  | 'RETURN_REQUESTED'
+  | 'RETURNED'
+  | 'OVERDUE'
+  | 'REJECTED'
+  | 'LOST'
+
+export interface LoanItem {
+  id: number
+  loanId: number
+  loanCode: string
+  copyId: number
+  barcode: string
+  bookId: number
+  bookTitle: string
+  dueDate?: string | null
+  returnedAt?: string | null
+  renewCount: number
+  status: LoanItemStatus
+  readerCode?: string
+  readerName?: string
+}
+
+export interface Loan {
+  id: number
+  loanCode: string
+  readerId: number
+  readerCode: string
+  readerName: string
+  createdByUsername: string
+  borrowedAt: string
+  note?: string | null
+  items: LoanItem[]
+}
+
 export interface PageResponse<T> {
   content: T[]
   totalElements: number

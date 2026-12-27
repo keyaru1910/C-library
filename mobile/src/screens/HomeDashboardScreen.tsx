@@ -20,7 +20,7 @@ import {
 import { getRoleLabel, useTheme } from '../theme/ThemeContext'
 import type { CatalogBook, CategoryDto, PageResponse } from '../types/library'
 
-export type MobileTabKey = 'home' | 'capture' | 'catalog' | 'settings'
+export type MobileTabKey = 'home' | 'capture' | 'catalog' | 'loans' | 'settings'
 export type CaptureStartMode = 'search' | 'create'
 
 interface HomeDashboardScreenProps {

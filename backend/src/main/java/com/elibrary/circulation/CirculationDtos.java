@@ -2,6 +2,7 @@ package com.elibrary.circulation;
 
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotEmpty;
+import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 
 import java.math.BigDecimal;
@@ -18,8 +19,9 @@ public final class CirculationDtos {
     public record CreateLoanRequest(
             @NotBlank(message = "Mã bạn đọc không được để trống")
             String readerCode,
-            @NotEmpty(message = "Vui lòng quét ít nhất 1 mã vạch sách")
+            @NotEmpty(message = "Vui lòng chọn ít nhất 1 bản sách")
             List<@NotBlank(message = "Mã vạch không được để trống") String> barcodes,
+            LocalDate dueDate,
             @Size(max = 500)
             String note
     ) {}
@@ -27,6 +29,18 @@ public final class CirculationDtos {
     public record ReturnByBarcodeRequest(
             @NotBlank(message = "Mã vạch bản sách không được để trống")
             String barcode
+    ) {}
+
+    public record SelfBorrowRequest(
+            @NotNull(message = "Vui lòng chọn đầu sách cần mượn")
+            Long bookId,
+            @Size(max = 500)
+            String note
+    ) {}
+
+    public record ApproveBorrowRequest(
+            @NotNull(message = "Vui lòng chọn ngày hẹn trả sách")
+            LocalDate dueDate
     ) {}
 
     public record LoanItemResponse(
@@ -40,7 +54,9 @@ public final class CirculationDtos {
             LocalDate dueDate,
             LocalDateTime returnedAt,
             int renewCount,
-            LoanItemStatus status
+            LoanItemStatus status,
+            String readerCode,
+            String readerName
     ) {}
 
     public record LoanResponse(

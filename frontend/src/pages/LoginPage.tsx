@@ -6,6 +6,7 @@ export function LoginPage() {
   const { login, register } = useAuth()
   const [isRegisterMode, setIsRegisterMode] = useState(false)
   const [username, setUsername] = useState('')
+  const [fullName, setFullName] = useState('')
   const [password, setPassword] = useState('')
   const [confirmPassword, setConfirmPassword] = useState('')
   const [showPassword, setShowPassword] = useState(false)
@@ -15,6 +16,7 @@ export function LoginPage() {
   const toggleMode = () => {
     setIsRegisterMode((prev) => !prev)
     setError(null)
+    setFullName('')
     setPassword('')
     setConfirmPassword('')
   }
@@ -31,7 +33,7 @@ export function LoginPage() {
     setLoading(true)
     try {
       if (isRegisterMode) {
-        await register(username.trim(), password)
+        await register(username.trim(), password, fullName.trim())
       } else {
         await login(username.trim(), password)
       }
@@ -95,6 +97,22 @@ export function LoginPage() {
               className="ui-input w-full"
             />
           </div>
+
+          {isRegisterMode && (
+            <div>
+              <label className="block text-[13px] font-semibold text-[#111827] mb-1.5">
+                Họ và tên
+              </label>
+              <input
+                type="text"
+                maxLength={150}
+                value={fullName}
+                onChange={(e) => setFullName(e.target.value)}
+                placeholder="Nhập họ tên (hiển thị trên thẻ bạn đọc)"
+                className="ui-input w-full"
+              />
+            </div>
+          )}
 
           <div>
             <label className="block text-[13px] font-semibold text-[#111827] mb-1.5">

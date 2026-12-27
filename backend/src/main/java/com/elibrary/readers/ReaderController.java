@@ -68,4 +68,11 @@ public class ReaderController {
     ) {
         return readerService.updateReader(id, request);
     }
+
+    @DeleteMapping("/readers/{id}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    @PreAuthorize("hasAnyRole('ADMIN', 'LIBRARIAN')")
+    public void deleteReader(@PathVariable Long id) {
+        readerService.deleteReader(id);
+    }
 }

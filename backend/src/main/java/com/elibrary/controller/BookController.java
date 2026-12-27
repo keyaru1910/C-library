@@ -21,19 +21,27 @@ import java.nio.file.*;
 import java.util.List;
 import java.util.UUID;
 
-@RestController @RequestMapping("/api/v1/books") @RequiredArgsConstructor
+@RestController
+@RequestMapping("/api/v1/books")
+@RequiredArgsConstructor
 public class BookController {
-    private final BookRepository books; private final LoanRepository loans; private final PurchaseRepository purchases; private final AppUserRepository users;
-    @Value("${app.upload-dir}") private String uploadDir;
+    private final BookRepository books;
+    private final LoanRepository loans;
+    private final PurchaseRepository purchases;
+    private final AppUserRepository users;
+    @Value("${app.upload-dir}")
+    private String uploadDir;
 
-    @GetMapping public List<Book> all(@RequestParam(defaultValue = "") String q) {
+    @GetMapping
+    public List<Book> all(@RequestParam(defaultValue = "") String q) {
         return q.isBlank() ? books.findByArchivedFalse() : books.searchActive(q);
     }
 
     @GetMapping("/purchases")
     @PreAuthorize("hasAnyRole('MEMBER', 'LIBRARIAN')")
     public List<PurchaseResponse> myPurchases(Authentication authentication) {
-        return purchases.findByUserUsernameOrderByPurchasedAtDesc(authentication.getName()).stream().map(PurchaseResponse::from).toList();
+        return purchases.findByUserUsernameOrderByPurchasedAtDesc(authentication.getName()).stream()
+                .map(PurchaseResponse::from).toList();
     }
 
     @GetMapping("/purchases/all")
@@ -42,7 +50,8 @@ public class BookController {
         return purchases.findAllByOrderByPurchasedAtDesc().stream().map(PurchaseResponse::from).toList();
     }
 
-    @PostMapping @PreAuthorize("hasRole('ADMIN')")
+    @PostMapping
+    @PreAuthorize("hasRole('ADMIN')")
     public Book create(@Valid @RequestBody Book input) {
         Book book = Book.builder().build();
         applyBookInput(book, input);
@@ -50,18 +59,27 @@ public class BookController {
         book.setAvailableCopies(book.getTotalCopies());
         return books.save(book);
     }
-    @PutMapping("/{id}") @PreAuthorize("hasRole('ADMIN')")
+
+    @PutMapping("/{id}")
+    @PreAuthorize("hasRole('ADMIN')")
     public Book update(@PathVariable Long id, @Valid @RequestBody Book input) {
         Book book = books.findById(id).orElseThrow(() -> new IllegalArgumentException("Book not found"));
         int borrowed = book.getTotalCopies() - book.getAvailableCopies();
-        if (input.getTotalCopies() < borrowed) throw new IllegalStateException("Total copies cannot be lower than borrowed copies (" + borrowed + ")");
+        if (input.getTotalCopies() < borrowed)
+            throw new IllegalStateException("Total copies cannot be lower than borrowed copies (" + borrowed + ")");
         applyBookInput(book, input);
-        book.setTotalCopies(input.getTotalCopies()); book.setAvailableCopies(input.getTotalCopies() - borrowed); return books.save(book);
+        book.setTotalCopies(input.getTotalCopies());
+        book.setAvailableCopies(input.getTotalCopies() - borrowed);
+        return books.save(book);
     }
-    @DeleteMapping("/{id}") @PreAuthorize("hasRole('ADMIN')")
+
+    @DeleteMapping("/{id}")
+    @PreAuthorize("hasRole('ADMIN')")
     public void delete(@PathVariable Long id) {
         Book book = books.findById(id).orElseThrow(() -> new IllegalArgumentException("Book not found"));
-        if (loans.existsByBookIdAndStatus(id, LoanStatus.BORROWED) || loans.existsByBookIdAndStatus(id, LoanStatus.OVERDUE)) throw new IllegalStateException("Return active loans before removing this book");
+        if (loans.existsByBookIdAndStatus(id, LoanStatus.BORROWED)
+                || loans.existsByBookIdAndStatus(id, LoanStatus.OVERDUE))
+            throw new IllegalStateException("Return active loans before removing this book");
         book.setArchived(true);
         books.save(book);
     }
@@ -70,10 +88,13 @@ public class BookController {
     @PreAuthorize("hasAnyRole('MEMBER', 'LIBRARIAN')")
     @Transactional
     public PurchaseResponse purchase(@PathVariable Long id, Authentication authentication) {
-        if (purchases.existsByUserUsernameAndBookId(authentication.getName(), id)) throw new IllegalStateException("You already purchased this book");
-        AppUser user = users.findByUsername(authentication.getName()).orElseThrow(() -> new IllegalArgumentException("User not found"));
+        if (purchases.existsByUserUsernameAndBookId(authentication.getName(), id))
+            throw new IllegalStateException("You already purchased this book");
+        AppUser user = users.findByUsername(authentication.getName())
+                .orElseThrow(() -> new IllegalArgumentException("User not found"));
         Book book = books.findById(id).orElseThrow(() -> new IllegalArgumentException("Book not found"));
-        if (book.getAvailableCopies() < 1) throw new IllegalStateException("This book is out of stock");
+        if (book.getAvailableCopies() < 1)
+            throw new IllegalStateException("This book is out of stock");
         book.setAvailableCopies(book.getAvailableCopies() - 1);
         books.save(book);
         return PurchaseResponse.from(purchases.save(Purchase.builder().user(user).book(book).build()));
@@ -83,7 +104,8 @@ public class BookController {
     @PreAuthorize("hasRole('ADMIN')")
     public Book uploadCover(@PathVariable Long id, @RequestParam("file") MultipartFile file) throws Exception {
         Book book = books.findById(id).orElseThrow(() -> new IllegalArgumentException("Book not found"));
-        if (file.isEmpty() || file.getContentType() == null || !file.getContentType().startsWith("image/")) throw new IllegalArgumentException("Upload a valid cover image");
+        if (file.isEmpty() || file.getContentType() == null || !file.getContentType().startsWith("image/"))
+            throw new IllegalArgumentException("Upload a valid cover image");
         book.setCoverPath(store(file, "covers"));
         return books.save(book);
     }
@@ -92,7 +114,8 @@ public class BookController {
     @PreAuthorize("hasRole('ADMIN')")
     public Book uploadPdf(@PathVariable Long id, @RequestParam("file") MultipartFile file) throws Exception {
         Book book = books.findById(id).orElseThrow(() -> new IllegalArgumentException("Book not found"));
-        if (!isPdf(file)) throw new IllegalArgumentException("Upload a valid PDF file");
+        if (!isPdf(file))
+            throw new IllegalArgumentException("Upload a valid PDF file");
         book.setPdfPath(store(file, "pdfs"));
         return books.save(book);
     }
@@ -100,7 +123,8 @@ public class BookController {
     @GetMapping("/{id}/cover")
     public ResponseEntity<Resource> cover(@PathVariable Long id) throws Exception {
         Book book = books.findById(id).orElseThrow(() -> new IllegalArgumentException("Book not found"));
-        if (book.getCoverPath() == null) throw new IllegalArgumentException("No cover image uploaded");
+        if (book.getCoverPath() == null)
+            throw new IllegalArgumentException("No cover image uploaded");
         return fileResponse(book.getCoverPath(), true, "cover-" + id);
     }
 
@@ -118,30 +142,37 @@ public class BookController {
 
     private Book readableBook(Long id, Authentication authentication) {
         Book book = books.findById(id).orElseThrow(() -> new IllegalArgumentException("Book not found"));
-        if (book.getPdfPath() == null) throw new IllegalArgumentException("No PDF uploaded for this book");
+        if (book.getPdfPath() == null)
+            throw new IllegalArgumentException("No PDF uploaded for this book");
         boolean admin = authentication.getAuthorities().stream().anyMatch(a -> a.getAuthority().equals("ROLE_ADMIN"));
-        if (!admin && !purchases.existsByUserUsernameAndBookId(authentication.getName(), id)) throw new IllegalStateException("Purchase this book before reading it");
+        if (!admin && !purchases.existsByUserUsernameAndBookId(authentication.getName(), id))
+            throw new IllegalStateException("Purchase this book before reading it");
         return book;
     }
 
     private String store(MultipartFile file, String folder) throws Exception {
         Path dir = Paths.get(uploadDir).resolve(folder).toAbsolutePath().normalize();
         Files.createDirectories(dir);
-        String original = file.getOriginalFilename() == null ? "file" : Paths.get(file.getOriginalFilename()).getFileName().toString();
+        String original = file.getOriginalFilename() == null ? "file"
+                : Paths.get(file.getOriginalFilename()).getFileName().toString();
         String name = UUID.randomUUID() + "-" + original.replaceAll("[^a-zA-Z0-9._-]", "_");
         Path target = dir.resolve(name).normalize();
         file.transferTo(target);
         return folder + "/" + name;
     }
 
-    private ResponseEntity<Resource> fileResponse(String storedPath, boolean inline, String downloadName) throws Exception {
+    private ResponseEntity<Resource> fileResponse(String storedPath, boolean inline, String downloadName)
+            throws Exception {
         Path path = Paths.get(uploadDir).resolve(storedPath).toAbsolutePath().normalize();
         Resource resource = new UrlResource(path.toUri());
-        if (!resource.exists()) throw new IllegalArgumentException("File not found");
+        if (!resource.exists())
+            throw new IllegalArgumentException("File not found");
         String contentType = Files.probeContentType(path);
-        String disposition = (inline ? "inline" : "attachment") + "; filename=\"" + URLEncoder.encode(downloadName, StandardCharsets.UTF_8) + "\"";
+        String disposition = (inline ? "inline" : "attachment") + "; filename=\""
+                + URLEncoder.encode(downloadName, StandardCharsets.UTF_8) + "\"";
         return ResponseEntity.ok()
-                .contentType(MediaType.parseMediaType(contentType == null ? MediaType.APPLICATION_OCTET_STREAM_VALUE : contentType))
+                .contentType(MediaType
+                        .parseMediaType(contentType == null ? MediaType.APPLICATION_OCTET_STREAM_VALUE : contentType))
                 .header(HttpHeaders.CONTENT_DISPOSITION, disposition)
                 .body(resource);
     }
@@ -163,7 +194,8 @@ public class BookController {
 
     private String cleanRequired(String value, String label) {
         String cleaned = value == null ? "" : value.trim();
-        if (cleaned.isBlank()) throw new IllegalArgumentException(label + " is required");
+        if (cleaned.isBlank())
+            throw new IllegalArgumentException(label + " is required");
         return cleaned;
     }
 
@@ -172,7 +204,8 @@ public class BookController {
     }
 
     private boolean isPdf(MultipartFile file) {
-        if (file.isEmpty() || file.getOriginalFilename() == null) return false;
+        if (file.isEmpty() || file.getOriginalFilename() == null)
+            return false;
         String name = file.getOriginalFilename().toLowerCase();
         String type = file.getContentType() == null ? "" : file.getContentType().toLowerCase();
         return name.endsWith(".pdf") || type.equals("application/pdf") || type.equals("application/octet-stream");

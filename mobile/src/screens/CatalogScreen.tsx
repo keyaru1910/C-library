@@ -58,6 +58,7 @@ export function CatalogScreen() {
   const [loadingCopies, setLoadingCopies] = useState(false)
   const [newBarcode, setNewBarcode] = useState('')
   const [addingCopy, setAddingCopy] = useState(false)
+  const [requestingBorrow, setRequestingBorrow] = useState(false)
 
   const fetchCategories = useCallback(async () => {
     try {
@@ -555,6 +556,54 @@ export function CatalogScreen() {
                     {activeBook.description}
                   </Text>
                 ) : null}
+
+                {!isStaff && activeBook.availableCopies > 0 && (
+                  <TouchableOpacity
+                    disabled={requestingBorrow}
+                    onPress={async () => {
+                      setRequestingBorrow(true)
+                      try {
+                        const res = await apiRequest<{ loanCode: string }>(
+                          '/circulation/self-borrow',
+                          {
+                            method: 'POST',
+                            body: JSON.stringify({ bookId: activeBook.id }),
+                          }
+                        )
+                        Alert.alert(
+                          'Đã gửi yêu cầu mượn',
+                          `Phiếu ${res.loanCode} đã được tạo. Vui lòng chờ quản trị viên xác nhận và điền hạn trả.`
+                        )
+                        setActiveBook(null)
+                        void fetchBooks(0, false, keyword, selectedCategoryId)
+                      } catch (err) {
+                        Alert.alert(
+                          'Không thể gửi yêu cầu',
+                          err instanceof Error ? err.message : 'Vui lòng thử lại sau.'
+                        )
+                      } finally {
+                        setRequestingBorrow(false)
+                      }
+                    }}
+                    style={[
+                      styles.addCopyBtn,
+                      {
+                        backgroundColor: theme.primary,
+                        marginTop: 12,
+                        alignSelf: 'stretch',
+                        alignItems: 'center',
+                      },
+                    ]}
+                  >
+                    {requestingBorrow ? (
+                      <ActivityIndicator size="small" color="#FFFFFF" />
+                    ) : (
+                      <Text style={styles.addCopyBtnText}>
+                        Yêu cầu mượn sách ({activeBook.availableCopies} bản sẵn sàng)
+                      </Text>
+                    )}
+                  </TouchableOpacity>
+                )}
               </View>
 
               {isStaff && (

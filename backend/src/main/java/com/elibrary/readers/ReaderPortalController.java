@@ -23,6 +23,7 @@ public class ReaderPortalController {
     private final ReaderRepository readerRepository;
     private final LoanItemRepository loanItemRepository;
     private final FineRepository fineRepository;
+    private final CirculationService circulationService;
 
     @GetMapping("/profile")
     @Transactional(readOnly = true)
@@ -64,8 +65,18 @@ public class ReaderPortalController {
                         item.getDueDate(),
                         item.getReturnedAt(),
                         item.getRenewCount(),
-                        item.getStatus()
+                        item.getStatus(),
+                        r.getReaderCode(),
+                        r.getFullName()
                 ));
+    }
+
+    @PostMapping("/loans/{itemId}/return-request")
+    public LoanItemResponse requestReturn(
+            @PathVariable Long itemId,
+            Authentication authentication
+    ) {
+        return circulationService.requestReturnItem(itemId, authentication.getName());
     }
 
     @GetMapping("/fines")

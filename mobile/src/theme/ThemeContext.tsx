@@ -6,7 +6,7 @@ import {
   useState,
   type ReactNode,
 } from 'react'
-import type { CopyStatus, UserRole } from '../types/library'
+import type { CopyStatus, LoanItemStatus, UserRole } from '../types/library'
 
 const THEME_STORAGE_KEY = 'clibrary_mobile_theme'
 
@@ -83,6 +83,19 @@ export const COPY_STATUS_LABELS: Record<
   LOST: { label: 'Bị mất', color: '#DC2626' },
   DAMAGED: { label: 'Hư hỏng', color: '#DC2626' },
   RETIRED: { label: 'Ngừng lưu hành', color: '#6B7280' },
+}
+
+export const LOAN_STATUS_LABELS: Record<
+  LoanItemStatus,
+  { label: string; color: string }
+> = {
+  PENDING_BORROW: { label: 'Chờ duyệt mượn', color: '#D97706' },
+  BORROWED: { label: 'Đang mượn', color: '#007A55' },
+  RETURN_REQUESTED: { label: 'Chờ xác nhận trả', color: '#2563EB' },
+  RETURNED: { label: 'Đã trả', color: '#6B7280' },
+  OVERDUE: { label: 'Quá hạn', color: '#DC2626' },
+  REJECTED: { label: 'Từ chối', color: '#DC2626' },
+  LOST: { label: 'Bị mất', color: '#DC2626' },
 }
 
 export function getRoleLabel(role?: UserRole | string | null): string {

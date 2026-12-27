@@ -22,6 +22,8 @@ export function ReaderPortalPage() {
   const [reservations, setReservations] = useState<Reservation[]>([])
   const [fines, setFines] = useState<Fine[]>([])
   const [error, setError] = useState<string | null>(null)
+  const [message, setMessage] = useState<string | null>(null)
+  const [busyItemId, setBusyItemId] = useState<number | null>(null)
 
   const loadPortal = async () => {
     setError(null)
@@ -58,11 +60,31 @@ export function ReaderPortalPage() {
     }
   }
 
+  const requestReturnBook = async (item: LoanItem) => {
+    setError(null)
+    setMessage(null)
+    setBusyItemId(item.id)
+    try {
+      await api(`/portal/loans/${item.id}/return-request`, { method: 'POST' })
+      setMessage(`Đã gửi yêu cầu trả sách "${item.bookTitle}". Vui lòng chờ quản trị viên xác nhận đã trả.`)
+      await loadPortal()
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Gửi yêu cầu trả sách thất bại')
+    } finally {
+      setBusyItemId(null)
+    }
+  }
+
   return (
     <div className="space-y-4">
       {error && (
         <div className="rounded-[6px] bg-[#FEF2F2] border border-[#FECACA] text-[#DC2626] px-3.5 py-2.5 text-[13px] font-medium">
           {error}
+        </div>
+      )}
+      {message && (
+        <div className="rounded-[6px] bg-[#EBF5F1] border border-[#BFE3D5] text-[#007A55] px-3.5 py-2.5 text-[13px] font-medium">
+          {message}
         </div>
       )}
 
@@ -99,6 +121,7 @@ export function ReaderPortalPage() {
                 <th className="px-4">Mã vạch</th>
                 <th className="px-4">Hạn trả</th>
                 <th className="px-4">Trạng thái</th>
+                <th className="px-4 text-right">Thao tác</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[#D9DDE3]">
@@ -109,17 +132,34 @@ export function ReaderPortalPage() {
                   </td>
                   <td className="px-4 py-2 text-[#5B6472]">{item.barcode}</td>
                   <td className="px-4 py-2 text-[#5B6472] tabular-nums">
-                    {item.dueDate}
+                    {item.dueDate ?? 'Chờ duyệt'}
                   </td>
                   <td className="px-4 py-2">
                     <StatusBadge badge={getLoanItemStatusBadge(item.status)} />
+                  </td>
+                  <td className="px-4 py-2 text-right">
+                    {(item.status === 'BORROWED' || item.status === 'OVERDUE') && (
+                      <button
+                        disabled={busyItemId === item.id}
+                        onClick={() => void requestReturnBook(item)}
+                        className="text-[13px] font-medium text-[#1D4ED8] hover:underline disabled:opacity-50"
+                      >
+                        {busyItemId === item.id ? 'Đang gửi...' : 'Bấm trả sách'}
+                      </button>
+                    )}
+                    {item.status === 'PENDING_BORROW' && (
+                      <span className="text-[12px] text-[#B45309]">Chờ xác nhận mượn</span>
+                    )}
+                    {item.status === 'RETURN_REQUESTED' && (
+                      <span className="text-[12px] text-[#1D4ED8]">Chờ xác nhận trả</span>
+                    )}
                   </td>
                 </tr>
               ))}
               {loans.length === 0 && (
                 <tr>
                   <td
-                    colSpan={4}
+                    colSpan={5}
                     className="px-4 py-10 text-center text-[#5B6472]"
                   >
                     Bạn chưa có lượt mượn nào.

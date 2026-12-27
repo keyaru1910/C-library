@@ -31,7 +31,7 @@ public class LoanItem {
     @JoinColumn(name = "book_copy_id", nullable = false)
     private BookCopy bookCopy;
 
-    @Column(name = "due_date", nullable = false)
+    @Column(name = "due_date")
     private LocalDate dueDate;
 
     @Column(name = "returned_at")

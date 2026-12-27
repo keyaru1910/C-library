@@ -14,6 +14,7 @@ import {
   type MobileTabKey,
 } from './HomeDashboardScreen'
 import { SettingsScreen } from './SettingsScreen'
+import { LoansScreen } from './LoansScreen'
 
 interface TabItemConfig {
   key: MobileTabKey
@@ -44,6 +45,13 @@ const TABS: TabItemConfig[] = [
     title: 'Danh mục & Kho sách',
     icon: 'library-outline',
     activeIcon: 'library',
+  },
+  {
+    key: 'loans',
+    label: 'Mượn/Trả',
+    title: 'Quản lý Mượn & Trả',
+    icon: 'swap-horizontal-outline',
+    activeIcon: 'swap-horizontal',
   },
   {
     key: 'settings',
@@ -130,6 +138,7 @@ export function MainTabNavigator() {
           />
         )}
         {activeTab === 'catalog' && <CatalogScreen />}
+        {activeTab === 'loans' && <LoansScreen />}
         {activeTab === 'settings' && <SettingsScreen />}
       </View>
 

@@ -8,6 +8,8 @@ import org.springframework.data.repository.query.Param;
 
 public interface CirculationLoanRepository extends JpaRepository<CirculationLoan, Long> {
 
+    boolean existsByReaderId(Long readerId);
+
     @Query(
             value = """
             SELECT l FROM CirculationLoan l

@@ -47,6 +47,51 @@ public class CirculationController {
         return circulationService.createLoan(request, authentication.getName());
     }
 
+    @PostMapping("/self-borrow")
+    @ResponseStatus(HttpStatus.CREATED)
+    @PreAuthorize("isAuthenticated()")
+    public LoanResponse selfBorrow(
+            @Valid @RequestBody SelfBorrowRequest request,
+            Authentication authentication
+    ) {
+        return circulationService.selfBorrow(request, authentication.getName());
+    }
+
+    @GetMapping("/requests")
+    @PreAuthorize("hasAnyRole('ADMIN', 'LIBRARIAN', 'MANAGEMENT')")
+    public java.util.List<LoanItemResponse> listPendingRequests() {
+        return circulationService.listPendingRequests();
+    }
+
+    @GetMapping("/active-items")
+    @PreAuthorize("hasAnyRole('ADMIN', 'LIBRARIAN', 'MANAGEMENT')")
+    public java.util.List<LoanItemResponse> searchActiveItems(
+            @RequestParam(required = false) String keyword
+    ) {
+        return circulationService.searchActiveItems(keyword);
+    }
+
+    @PostMapping("/loans/{loanId}/items/{itemId}/approve")
+    @PreAuthorize("hasAnyRole('ADMIN', 'LIBRARIAN')")
+    public LoanItemResponse approveBorrowItem(
+            @PathVariable Long loanId,
+            @PathVariable Long itemId,
+            @Valid @RequestBody ApproveBorrowRequest request,
+            Authentication authentication
+    ) {
+        return circulationService.approveBorrowItem(loanId, itemId, request.dueDate(), authentication.getName());
+    }
+
+    @PostMapping("/loans/{loanId}/items/{itemId}/reject")
+    @PreAuthorize("hasAnyRole('ADMIN', 'LIBRARIAN')")
+    public LoanItemResponse rejectBorrowItem(
+            @PathVariable Long loanId,
+            @PathVariable Long itemId,
+            Authentication authentication
+    ) {
+        return circulationService.rejectBorrowItem(loanId, itemId, authentication.getName());
+    }
+
     @PostMapping("/loans/{loanId}/items/{itemId}/return")
     @PreAuthorize("hasAnyRole('ADMIN', 'LIBRARIAN')")
     public LoanItemResponse returnItem(

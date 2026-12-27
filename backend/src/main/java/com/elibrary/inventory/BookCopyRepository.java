@@ -21,6 +21,17 @@ public interface BookCopyRepository extends JpaRepository<BookCopy, Long> {
     @Query("SELECT c FROM BookCopy c JOIN FETCH c.book WHERE c.barcode = :barcode")
     Optional<BookCopy> findByBarcodeForUpdate(@Param("barcode") String barcode);
 
+    /**
+     * Khóa bi quan một bản sách đang sẵn sàng của đầu sách để phục vụ bạn đọc tự mượn.
+     */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT c FROM BookCopy c JOIN FETCH c.book b WHERE b.id = :bookId AND c.status = :status ORDER BY c.id ASC")
+    List<BookCopy> findAvailableByBookIdForUpdate(
+            @Param("bookId") Long bookId,
+            @Param("status") CopyStatus status,
+            Pageable pageable
+    );
+
     boolean existsByBarcode(String barcode);
 
     long countByBookId(Long bookId);

@@ -131,11 +131,23 @@ export function getLoanItemStatusBadge(
   status: LoanItemStatus | string
 ): StatusBadgeInfo {
   switch (status) {
+    case 'PENDING_BORROW':
+      return {
+        label: 'Chờ duyệt mượn',
+        className: 'bg-[#FFFBEB] text-[#B45309] border border-[#FDE68A]',
+        dotClassName: 'bg-[#D97706]',
+      }
     case 'BORROWED':
       return {
         label: 'Đang mượn',
         className: 'bg-[#F3F4F6] text-[#111827] border border-[#D9DDE3]',
         dotClassName: 'bg-[#5B6472]',
+      }
+    case 'RETURN_REQUESTED':
+      return {
+        label: 'Chờ xác nhận trả',
+        className: 'bg-[#EFF6FF] text-[#1D4ED8] border border-[#BFDBFE]',
+        dotClassName: 'bg-[#1D4ED8]',
       }
     case 'RETURNED':
       return {
@@ -146,6 +158,12 @@ export function getLoanItemStatusBadge(
     case 'OVERDUE':
       return {
         label: 'Quá hạn',
+        className: 'bg-[#FEF2F2] text-[#DC2626] border border-[#FECACA]',
+        dotClassName: 'bg-[#DC2626]',
+      }
+    case 'REJECTED':
+      return {
+        label: 'Từ chối',
         className: 'bg-[#FEF2F2] text-[#DC2626] border border-[#FECACA]',
         dotClassName: 'bg-[#DC2626]',
       }

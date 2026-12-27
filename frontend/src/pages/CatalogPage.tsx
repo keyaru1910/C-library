@@ -25,6 +25,14 @@ export function CatalogPage() {
   const [newShelf, setNewShelf] = useState('')
   const [newCategoryId, setNewCategoryId] = useState('')
 
+  const [editingBook, setEditingBook] = useState<CatalogBook | null>(null)
+  const [editTitle, setEditTitle] = useState('')
+  const [editIsbn, setEditIsbn] = useState('')
+  const [editShelf, setEditShelf] = useState('')
+  const [editCategoryId, setEditCategoryId] = useState('')
+  const [editPublishYear, setEditPublishYear] = useState('')
+  const [editDescription, setEditDescription] = useState('')
+
   const [newBarcode, setNewBarcode] = useState('')
   const [copyMessage, setCopyMessage] = useState<{
     type: 'ok' | 'err'
@@ -106,6 +114,47 @@ export function CatalogPage() {
       setMessage({
         type: 'err',
         text: err instanceof Error ? err.message : 'Thêm đầu sách thất bại',
+      })
+    }
+  }
+
+  const openEditBook = (book: CatalogBook) => {
+    setEditingBook(book)
+    setEditTitle(book.title)
+    setEditIsbn(book.isbn ?? '')
+    setEditShelf(book.shelfLocation ?? '')
+    setEditCategoryId(book.category?.id ? String(book.category.id) : '')
+    setEditPublishYear(book.publishYear ? String(book.publishYear) : '')
+    setEditDescription(book.description ?? '')
+  }
+
+  const handleUpdateBook = async (e: FormEvent) => {
+    e.preventDefault()
+    if (!editingBook) return
+    setMessage(null)
+    const parsedYear = editPublishYear.trim() ? Number(editPublishYear.trim()) : null
+    try {
+      await api<CatalogBook>(`/catalog/books/${editingBook.id}`, {
+        method: 'PUT',
+        body: JSON.stringify({
+          title: editTitle.trim(),
+          isbn: editIsbn.trim() || null,
+          shelfLocation: editShelf.trim() || null,
+          categoryId: editCategoryId ? Number(editCategoryId) : null,
+          publisherId: editingBook.publisher?.id ?? null,
+          publishYear: Number.isNaN(parsedYear) ? null : parsedYear,
+          description: editDescription.trim() || null,
+          authorIds: editingBook.authors.map((a) => a.id),
+          archived: editingBook.archived,
+        }),
+      })
+      setEditingBook(null)
+      setMessage({ type: 'ok', text: 'Đã cập nhật thông tin đầu sách' })
+      await loadBooks()
+    } catch (err) {
+      setMessage({
+        type: 'err',
+        text: err instanceof Error ? err.message : 'Cập nhật đầu sách thất bại',
       })
     }
   }
@@ -193,6 +242,32 @@ export function CatalogPage() {
       setMessage({
         type: 'err',
         text: err instanceof Error ? err.message : 'Đặt trước thất bại',
+      })
+    }
+  }
+
+  const handleSelfBorrow = async (book: CatalogBook) => {
+    setMessage(null)
+    try {
+      const loan = await api<{
+        loanCode: string
+        items: Array<{ barcode: string; dueDate?: string | null }>
+      }>('/circulation/self-borrow', {
+        method: 'POST',
+        body: JSON.stringify({ bookId: book.id }),
+      })
+      const firstItem = loan.items[0]
+      setMessage({
+        type: 'ok',
+        text: firstItem
+          ? `Đã gửi yêu cầu mượn "${book.title}" (Phiếu ${loan.loanCode} • Mã vạch ${firstItem.barcode}). Vui lòng chờ quản trị viên xác nhận và điền hạn trả.`
+          : `Đã gửi yêu cầu mượn "${book.title}" (Phiếu ${loan.loanCode}). Vui lòng chờ quản trị viên xác nhận.`,
+      })
+      await loadBooks(keyword)
+    } catch (err) {
+      setMessage({
+        type: 'err',
+        text: err instanceof Error ? err.message : 'Gửi yêu cầu mượn thất bại',
       })
     }
   }
@@ -347,14 +422,30 @@ export function CatalogPage() {
                       Xem bản sách
                     </button>
                     {isStaff && (
+                      <>
+                        <button
+                          onClick={() => openEditBook(book)}
+                          className="text-[13px] font-medium text-[#1D4ED8] hover:underline"
+                        >
+                          Sửa
+                        </button>
+                        <button
+                          onClick={() => void handleDeleteBook(book)}
+                          className="text-[13px] font-medium text-[#DC2626] hover:underline"
+                        >
+                          Xóa
+                        </button>
+                      </>
+                    )}
+                    {!isStaff && book.availableCopies > 0 && (
                       <button
-                        onClick={() => void handleDeleteBook(book)}
-                        className="text-[13px] font-medium text-[#DC2626] hover:underline"
+                        onClick={() => void handleSelfBorrow(book)}
+                        className="text-[13px] font-medium text-[#1D4ED8] hover:underline"
                       >
-                        Xóa
+                        Yêu cầu mượn
                       </button>
                     )}
-                    {!isStaff && (
+                    {!isStaff && book.availableCopies === 0 && (
                       <button
                         onClick={() => void handleReserve(book.id)}
                         className="text-[13px] font-medium text-[#B45309] hover:underline"
@@ -379,6 +470,131 @@ export function CatalogPage() {
           </table>
         </div>
       </div>
+
+      {/* Hộp thoại chỉnh sửa thông tin đầu sách */}
+      {editingBook && (
+        <div className="fixed inset-0 z-30 bg-[#111827]/40 flex items-center justify-center p-4">
+          <form
+            onSubmit={handleUpdateBook}
+            className="bg-white border border-[#D9DDE3] rounded-[8px] w-full max-w-lg p-5 space-y-4 max-h-[85vh] overflow-y-auto"
+          >
+            <div className="flex justify-between items-center pb-3 border-b border-[#D9DDE3]">
+              <h2 className="text-[16px] font-bold text-[#111827]">
+                Chỉnh sửa thông tin sách
+              </h2>
+              <button
+                type="button"
+                onClick={() => setEditingBook(null)}
+                className="w-8 h-8 rounded-[6px] flex items-center justify-center text-[#5B6472] hover:text-[#111827] hover:bg-[#F6F7F8] text-lg font-bold"
+              >
+                ×
+              </button>
+            </div>
+
+            <div className="space-y-3">
+              <div>
+                <label className="block text-[13px] font-medium text-[#374151] mb-1">
+                  Tên đầu sách *
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={editTitle}
+                  onChange={(e) => setEditTitle(e.target.value)}
+                  className="ui-input w-full"
+                />
+              </div>
+
+              <div className="grid sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-[13px] font-medium text-[#374151] mb-1">
+                    Mã ISBN
+                  </label>
+                  <input
+                    type="text"
+                    value={editIsbn}
+                    onChange={(e) => setEditIsbn(e.target.value)}
+                    placeholder="Không bắt buộc"
+                    className="ui-input w-full"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[13px] font-medium text-[#374151] mb-1">
+                    Thể loại
+                  </label>
+                  <select
+                    value={editCategoryId}
+                    onChange={(e) => setEditCategoryId(e.target.value)}
+                    className="ui-input w-full"
+                  >
+                    <option value="">-- Thể loại --</option>
+                    {categories.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              <div className="grid sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-[13px] font-medium text-[#374151] mb-1">
+                    Vị trí kệ
+                  </label>
+                  <input
+                    type="text"
+                    value={editShelf}
+                    onChange={(e) => setEditShelf(e.target.value)}
+                    placeholder="VD: Kệ A2"
+                    className="ui-input w-full"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[13px] font-medium text-[#374151] mb-1">
+                    Năm xuất bản
+                  </label>
+                  <input
+                    type="number"
+                    min={1000}
+                    max={2100}
+                    value={editPublishYear}
+                    onChange={(e) => setEditPublishYear(e.target.value)}
+                    placeholder="VD: 2024"
+                    className="ui-input w-full"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-[13px] font-medium text-[#374151] mb-1">
+                  Mô tả
+                </label>
+                <textarea
+                  rows={3}
+                  value={editDescription}
+                  onChange={(e) => setEditDescription(e.target.value)}
+                  placeholder="Mô tả ngắn về nội dung sách..."
+                  className="ui-input w-full"
+                />
+              </div>
+            </div>
+
+            <div className="flex justify-end gap-2 pt-2 border-t border-[#D9DDE3]">
+              <button
+                type="button"
+                onClick={() => setEditingBook(null)}
+                className="ui-btn-secondary"
+              >
+                Hủy
+              </button>
+              <button type="submit" className="ui-btn-primary">
+                Lưu thay đổi
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
 
       {/* Hộp thoại danh sách bản sách vật lý */}
       {selectedBook && (

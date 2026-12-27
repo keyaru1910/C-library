@@ -15,6 +15,8 @@ public interface ReservationRepository extends JpaRepository<Reservation, Long> 
 
     void deleteByBookId(Long bookId);
 
+    void deleteByReaderId(Long readerId);
+
     @Query("SELECT COALESCE(MAX(r.queuePosition), 0) FROM Reservation r WHERE r.book.id = :bookId AND r.status IN :statuses")
     int findMaxQueuePosition(@Param("bookId") Long bookId, @Param("statuses") Collection<ReservationStatus> statuses);
 

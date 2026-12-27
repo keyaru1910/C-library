@@ -62,8 +62,40 @@ public interface LoanItemRepository extends JpaRepository<LoanItem, Long> {
             JOIN FETCH bc.book b
             JOIN FETCH li.loan l
             JOIN FETCH l.reader r
+            WHERE li.status IN :statuses
+              AND (:keyword IS NULL OR :keyword = ''
+                   OR LOWER(b.title) LIKE LOWER(CONCAT('%', :keyword, '%'))
+                   OR LOWER(bc.barcode) LIKE LOWER(CONCAT('%', :keyword, '%'))
+                   OR LOWER(l.loanCode) LIKE LOWER(CONCAT('%', :keyword, '%'))
+                   OR LOWER(r.readerCode) LIKE LOWER(CONCAT('%', :keyword, '%'))
+                   OR LOWER(r.fullName) LIKE LOWER(CONCAT('%', :keyword, '%')))
+            ORDER BY l.borrowedAt DESC
+            """)
+    List<LoanItem> searchByStatusesAndKeyword(
+            @Param("statuses") Collection<LoanItemStatus> statuses,
+            @Param("keyword") String keyword,
+            Pageable pageable
+    );
+
+    @Query("""
+            SELECT li FROM LoanItem li
+            JOIN FETCH li.bookCopy bc
+            JOIN FETCH bc.book b
+            JOIN FETCH li.loan l
+            JOIN FETCH l.reader r
+            WHERE li.status IN :statuses
+            ORDER BY l.borrowedAt DESC
+            """)
+    List<LoanItem> findByStatusInWithDetails(@Param("statuses") Collection<LoanItemStatus> statuses);
+
+    @Query("""
+            SELECT li FROM LoanItem li
+            JOIN FETCH li.bookCopy bc
+            JOIN FETCH bc.book b
+            JOIN FETCH li.loan l
+            JOIN FETCH l.reader r
             LEFT JOIN FETCH r.schoolClass sc
-            WHERE (li.status = 'OVERDUE' OR (li.status = 'BORROWED' AND li.dueDate < :today))
+            WHERE (li.status = 'OVERDUE' OR (li.status = 'BORROWED' AND li.dueDate IS NOT NULL AND li.dueDate < :today))
             ORDER BY li.dueDate ASC
             """)
     List<LoanItem> findOverdueItems(@Param("today") LocalDate today);

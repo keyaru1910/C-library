@@ -12,7 +12,7 @@ interface AuthContextValue {
   isStaff: boolean
   isAdminOrManagement: boolean
   login: (username: string, password: string) => Promise<void>
-  register: (username: string, password: string) => Promise<void>
+  register: (username: string, password: string, fullName?: string) => Promise<void>
   logout: () => void
 }
 
@@ -47,12 +47,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }
 
   // Đăng ký tài khoản mới và tự động đăng nhập
-  const register = async (username: string, password: string) => {
+  const register = async (username: string, password: string, fullName?: string) => {
     const data = await api<{ token: string; username: string; role: UserRole }>(
       '/auth/register',
       {
         method: 'POST',
-        body: JSON.stringify({ username, password }),
+        body: JSON.stringify({
+          username,
+          password,
+          fullName: fullName?.trim() || undefined,
+        }),
       }
     )
     const nextUser: AuthUser = { username: data.username, role: data.role }

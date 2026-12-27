@@ -27,15 +27,16 @@ import java.util.Map;
 
 /**
  * Phân tích ảnh bìa sách (1 mặt để tìm, 2 mặt để nhập kho) bằng Vision AI.
- * Ưu tiên gọi OpenAI (GPT) trước; nếu chưa cấu hình hoặc gặp lỗi sẽ tự động fallback sang Google Gemini.
+ * Hỗ trợ thứ tự ưu tiên cấu hình qua app.ai.vision-order (mặc định: GEMINI,GROQ).
  */
 @Slf4j
 @Service
 @RequiredArgsConstructor
 public class BookImageAnalysisService {
 
-    private static final Duration AI_TIMEOUT = Duration.ofSeconds(30);
+    private static final Duration AI_TIMEOUT = Duration.ofSeconds(20);
     private static final long MAX_IMAGE_BYTES = 8L * 1024 * 1024;
+    private static final String GROQ_CHAT_URL = "https://api.groq.com/openai/v1/chat/completions";
 
     private static final String EXTRACTION_PROMPT = """
             Bạn là trợ lý thư viện. Hãy đọc kỹ ảnh bìa sách (có thể gồm bìa trước và/hoặc bìa sau) và trích xuất thông tin sách thành JSON thuần với đúng các trường sau:
@@ -57,17 +58,20 @@ public class BookImageAnalysisService {
     private final CatalogService catalogService;
     private final ObjectMapper objectMapper;
 
-    @Value("${app.ai.openai.api-key:}")
-    private String openAiApiKey;
-
-    @Value("${app.ai.openai.model:gpt-4o-mini}")
-    private String openAiModel;
-
     @Value("${app.ai.gemini.api-key:}")
     private String geminiApiKey;
 
     @Value("${app.ai.gemini.model:gemini-3.5-flash-lite}")
     private String geminiModel;
+
+    @Value("${app.ai.groq.api-key:}")
+    private String groqApiKey;
+
+    @Value("${app.ai.groq.model:qwen/qwen3.8-27b}")
+    private String groqModel;
+
+    @Value("${app.ai.vision-order:GEMINI,GROQ}")
+    private String visionOrder;
 
     private final HttpClient httpClient = HttpClient.newBuilder()
             .connectTimeout(Duration.ofSeconds(8))
@@ -84,44 +88,43 @@ public class BookImageAnalysisService {
             images.add(encodeImage(backImage));
         }
 
-        boolean hasOpenAi = openAiApiKey != null && !openAiApiKey.isBlank();
-        boolean hasGemini = geminiApiKey != null && !geminiApiKey.isBlank();
-        if (!hasOpenAi && !hasGemini) {
+        boolean hasGemini = isConfigured(geminiApiKey);
+        boolean hasGroq = isConfigured(groqApiKey);
+        if (!hasGemini && !hasGroq) {
             throw new IllegalStateException(
-                    "Chưa cấu hình OPENAI_API_KEY hoặc GEMINI_API_KEY trên máy chủ để đọc ảnh bìa sách"
+                    "Chưa cấu hình GEMINI_API_KEY hoặc GROQ_API_KEY trên máy chủ để đọc ảnh bìa sách"
             );
         }
 
         ExtractedBookData extracted = null;
         String providerUsed = null;
-        String lastError = null;
+        List<String> providerErrors = new ArrayList<>();
 
-        // 1. Ưu tiên gọi OpenAI (GPT Vision) trước
-        if (hasOpenAi) {
-            try {
-                extracted = callOpenAiVision(images);
-                providerUsed = "OPENAI";
-            } catch (Exception ex) {
-                lastError = ex.getMessage();
-                log.warn("OpenAI Vision lỗi, chuyển sang fallback Gemini: {}", lastError);
-            }
-        }
-
-        // 2. Fallback sang Google Gemini Vision nếu OpenAI chưa cấu hình hoặc thất bại
-        if (extracted == null && hasGemini) {
-            try {
-                extracted = callGeminiVision(images);
-                providerUsed = "GEMINI";
-            } catch (Exception ex) {
-                lastError = ex.getMessage();
-                log.warn("Gemini Vision lỗi: {}", lastError);
+        for (String provider : resolveVisionOrder()) {
+            if ("GROQ".equals(provider) && hasGroq) {
+                try {
+                    extracted = callGroqVision(images);
+                    providerUsed = "GROQ";
+                    break;
+                } catch (Exception ex) {
+                    providerErrors.add(ex.getMessage());
+                    log.warn("Groq Vision lỗi, thử provider dự phòng tiếp theo: {}", ex.getMessage());
+                }
+            } else if ("GEMINI".equals(provider) && hasGemini) {
+                try {
+                    extracted = callGeminiVision(images);
+                    providerUsed = "GEMINI";
+                    break;
+                } catch (Exception ex) {
+                    providerErrors.add(ex.getMessage());
+                    log.warn("Gemini Vision lỗi, thử provider dự phòng tiếp theo: {}", ex.getMessage());
+                }
             }
         }
 
         if (extracted == null || providerUsed == null) {
-            throw new IllegalStateException(
-                    "Không thể phân tích ảnh bìa bằng AI" + (lastError != null ? ": " + lastError : "")
-            );
+            String errorDetail = providerErrors.isEmpty() ? "" : ": " + String.join(" | ", providerErrors);
+            throw new IllegalStateException("Không thể phân tích ảnh bìa bằng AI" + errorDetail);
         }
 
         List<CatalogBookResponse> matchedBooks = findMatchingBooksInCatalog(extracted);
@@ -154,27 +157,49 @@ public class BookImageAnalysisService {
         }
     }
 
-    private ExtractedBookData callOpenAiVision(List<EncodedImage> images) throws Exception {
+    private static boolean isConfigured(String value) {
+        return value != null && !value.isBlank();
+    }
+
+    private List<String> resolveVisionOrder() {
+        List<String> order = new ArrayList<>();
+        if (visionOrder != null && !visionOrder.isBlank()) {
+            for (String item : visionOrder.split(",")) {
+                String normalized = item.trim().toUpperCase();
+                if (!normalized.isEmpty() && !order.contains(normalized)) {
+                    order.add(normalized);
+                }
+            }
+        }
+        for (String fallback : List.of("GEMINI", "GROQ")) {
+            if (!order.contains(fallback)) {
+                order.add(fallback);
+            }
+        }
+        return order;
+    }
+
+    private ExtractedBookData callGroqVision(List<EncodedImage> images) throws Exception {
         List<Map<String, Object>> contentParts = new ArrayList<>();
         contentParts.add(Map.of("type", "text", "text", EXTRACTION_PROMPT));
         for (EncodedImage img : images) {
             String dataUrl = "data:" + img.mimeType() + ";base64," + img.base64();
             contentParts.add(Map.of(
                     "type", "image_url",
-                    "image_url", Map.of("url", dataUrl, "detail", "high")
+                    "image_url", Map.of("url", dataUrl)
             ));
         }
 
         Map<String, Object> payload = new LinkedHashMap<>();
-        payload.put("model", openAiModel);
+        payload.put("model", groqModel);
         payload.put("temperature", 0.1);
         payload.put("response_format", Map.of("type", "json_object"));
         payload.put("messages", List.of(Map.of("role", "user", "content", contentParts)));
 
         String requestBody = objectMapper.writeValueAsString(payload);
         HttpRequest request = HttpRequest.newBuilder()
-                .uri(URI.create("https://api.openai.com/v1/chat/completions"))
-                .header("Authorization", "Bearer " + openAiApiKey.trim())
+                .uri(URI.create(GROQ_CHAT_URL))
+                .header("Authorization", "Bearer " + groqApiKey.trim())
                 .header("Content-Type", "application/json")
                 .timeout(AI_TIMEOUT)
                 .POST(HttpRequest.BodyPublishers.ofString(requestBody))
@@ -182,7 +207,7 @@ public class BookImageAnalysisService {
 
         HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
         if (response.statusCode() != 200) {
-            throw new IllegalStateException("OpenAI status " + response.statusCode() + ": " + response.body());
+            throw new IllegalStateException("Groq status " + response.statusCode() + ": " + response.body());
         }
 
         JsonNode root = objectMapper.readTree(response.body());
@@ -211,12 +236,17 @@ public class BookImageAnalysisService {
 
         String requestBody = objectMapper.writeValueAsString(payload);
 
-        // Thử model cấu hình trước, nếu quá tải (503/429) hoặc không khả dụng (404) thì fallback sang model dự phòng
+        // Thử model cấu hình trước, nếu quá tải (503/429), timeout hoặc không khả dụng (404) thì fallback sang model dự phòng
         List<String> candidateModels = new ArrayList<>();
         if (geminiModel != null && !geminiModel.isBlank()) {
             candidateModels.add(geminiModel.trim());
         }
-        for (String fallback : List.of("gemini-2.5-flash", "gemini-2.5-flash-lite", "gemini-2.0-flash")) {
+        for (String fallback : List.of(
+                "gemini-3.5-flash-lite",
+                "gemini-flash-lite-latest",
+                "gemini-flash-latest",
+                "gemini-3.8-flash"
+        )) {
             if (!candidateModels.contains(fallback)) {
                 candidateModels.add(fallback);
             }
@@ -236,19 +266,25 @@ public class BookImageAnalysisService {
                     .POST(HttpRequest.BodyPublishers.ofString(requestBody))
                     .build();
 
-            HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
-            if (response.statusCode() == 200) {
-                JsonNode root = objectMapper.readTree(response.body());
-                String jsonText = root.path("candidates").path(0).path("content").path("parts").path(0).path("text").asText("");
-                return parseExtractedJson(jsonText);
-            }
+            try {
+                HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
+                if (response.statusCode() == 200) {
+                    JsonNode root = objectMapper.readTree(response.body());
+                    String jsonText = root.path("candidates").path(0).path("content").path("parts").path(0).path("text").asText("");
+                    return parseExtractedJson(jsonText);
+                }
 
-            lastException = new IllegalStateException("Gemini (" + modelName + ") status " + response.statusCode() + ": " + response.body());
-            log.warn("Gemini model {} trả về mã {}, thử model dự phòng...", modelName, response.statusCode());
+                lastException = new IllegalStateException("Gemini (" + modelName + ") status " + response.statusCode() + ": " + response.body());
+                log.warn("Gemini model {} trả về mã {}, thử model dự phòng...", modelName, response.statusCode());
 
-            // Nếu không phải lỗi tạm thời / model không tồn tại thì dừng luôn
-            if (response.statusCode() != 503 && response.statusCode() != 429 && response.statusCode() != 404) {
-                break;
+                // Nếu không phải lỗi tạm thời / model không tồn tại thì dừng luôn
+                if (response.statusCode() != 503 && response.statusCode() != 429 && response.statusCode() != 404) {
+                    break;
+                }
+            } catch (IOException ex) {
+                // Mạng chập chờn hoặc quá thời gian chờ ở model này -> thử sang model dự phòng tiếp theo
+                lastException = ex;
+                log.warn("Gemini model {} gặp lỗi kết nối/timeout ({}), thử model dự phòng...", modelName, ex.getMessage());
             }
         }
 

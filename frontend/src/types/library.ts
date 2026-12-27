@@ -65,7 +65,7 @@ export interface IsbnLookupResponse {
 }
 
 export interface BookImageAnalysisResponse {
-  provider: 'OPENAI' | 'GEMINI' | string
+  provider: 'GEMINI' | 'GROQ' | string
   title?: string | null
   authors: string[]
   publisher?: string | null
@@ -154,7 +154,14 @@ export interface Reader {
   createdAt: string
 }
 
-export type LoanItemStatus = 'BORROWED' | 'RETURNED' | 'OVERDUE' | 'LOST'
+export type LoanItemStatus =
+  | 'PENDING_BORROW'
+  | 'BORROWED'
+  | 'RETURN_REQUESTED'
+  | 'RETURNED'
+  | 'OVERDUE'
+  | 'REJECTED'
+  | 'LOST'
 
 export interface LoanItem {
   id: number
@@ -164,10 +171,12 @@ export interface LoanItem {
   barcode: string
   bookId: number
   bookTitle: string
-  dueDate: string
+  dueDate?: string | null
   returnedAt?: string | null
   renewCount: number
   status: LoanItemStatus
+  readerCode?: string
+  readerName?: string
 }
 
 export interface Loan {
