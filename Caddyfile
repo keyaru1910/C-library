@@ -1,0 +1,14 @@
+# Reverse proxy HTTPS tự động (Let's Encrypt) cho tên miền clibrary.io.vn
+www.clibrary.io.vn {
+    redir https://clibrary.io.vn{uri} permanent
+}
+
+clibrary.io.vn {
+    encode gzip zstd
+
+    request_body {
+        max_size 120MB
+    }
+
+    reverse_proxy web:80
+}

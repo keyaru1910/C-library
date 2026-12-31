@@ -1,8 +1,38 @@
+# Environment & Secrets
+.env
+.env.local
+.env.*.local
+!.env.example
+
+# Backend (Java / Maven)
 backend/target/
+*.iml
+
+# Frontend (Node / Vite)
 frontend/node_modules/
 frontend/dist/
+
+# Mobile (React Native / Expo)
+mobile/node_modules/
+mobile/.expo/
+mobile/dist/
+mobile/web-build/
+*.apk
+*.aab
+*.ipa
+
+# Uploads & Database Backups
 uploads/
+backups/
+
+# Logs
+*.log
+npm-debug.*
+yarn-debug.*
+yarn-error.*
+
+# IDE & OS
 .idea/
 .vscode/
-*.iml
-.env
+.DS_Store
+Thumbs.db

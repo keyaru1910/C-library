@@ -1,0 +1,77 @@
+# Docker Compose cho môi trường Production trên VPS (HTTPS tự động qua Caddy)
+services:
+  mysql:
+    image: mysql:8.4
+    container_name: elibrary-mysql
+    restart: unless-stopped
+    environment:
+      MYSQL_DATABASE: ${MYSQL_DATABASE:-elibrary}
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?Vui lòng đặt MYSQL_ROOT_PASSWORD trong .env}
+    # Không mở cổng 3306 ra ngoài Internet
+    volumes:
+      - elibrary_mysql:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-p${MYSQL_ROOT_PASSWORD}"]
+      interval: 5s
+      timeout: 5s
+      retries: 15
+
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: elibrary-backend
+    restart: unless-stopped
+    depends_on:
+      mysql:
+        condition: service_healthy
+    environment:
+      SPRING_PROFILES_ACTIVE: prod
+      JAVA_TOOL_OPTIONS: ${JAVA_TOOL_OPTIONS:--Xms256m -Xmx768m}
+      DB_URL: jdbc:mysql://mysql:3306/${MYSQL_DATABASE:-elibrary}?createDatabaseIfNotExist=true&useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC
+      DB_USERNAME: root
+      DB_PASSWORD: ${MYSQL_ROOT_PASSWORD:?Vui lòng đặt MYSQL_ROOT_PASSWORD trong .env}
+      JWT_SECRET: ${JWT_SECRET:?Vui lòng đặt JWT_SECRET (tối thiểu 32 ký tự) trong .env}
+      FRONTEND_URL: ${FRONTEND_URL:-https://clibrary.io.vn}
+      UPLOAD_DIR: /app/uploads
+      GOOGLE_BOOKS_API_KEY: ${GOOGLE_BOOKS_API_KEY:-}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      OPENAI_VISION_MODEL: ${OPENAI_VISION_MODEL:-gpt-4o-mini}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GEMINI_VISION_MODEL: ${GEMINI_VISION_MODEL:-gemini-3.5-flash-lite}
+    volumes:
+      - elibrary_uploads:/app/uploads
+
+  web:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      args:
+        VITE_API_URL: /api/v1
+    container_name: elibrary-web
+    restart: unless-stopped
+    depends_on:
+      - backend
+    expose:
+      - "80"
+
+  caddy:
+    image: caddy:2-alpine
+    container_name: elibrary-caddy
+    restart: unless-stopped
+    depends_on:
+      - web
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+
+volumes:
+  elibrary_mysql:
+  elibrary_uploads:
+  caddy_data:
+  caddy_config:

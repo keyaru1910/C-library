@@ -5,26 +5,37 @@ const TOKEN_STORAGE_KEY = 'clibrary_jwt_token'
 const USER_STORAGE_KEY = 'clibrary_user_info'
 const SERVER_URL_STORAGE_KEY = 'clibrary_server_url'
 const LEGACY_PLACEHOLDER_URL = 'http://192.168.1.10:8080/api/v1'
+const PRODUCTION_SERVER_URL = 'https://clibrary.io.vn/api/v1'
 
 /**
- * Tự động lấy IP LAN của máy tính đang chạy Expo Metro (nếu có) để điền sẵn URL backend.
+ * Xác định URL backend mặc định: ưu tiên biến môi trường EXPO_PUBLIC_API_URL,
+ * nếu đang chạy dev trên Metro LAN thì lấy IP máy tính, còn bản build APK/production trỏ về VPS.
  */
 export function detectDefaultServerUrl(): string {
-  try {
-    const scriptUrl = (
-      NativeModules as { SourceCode?: { scriptURL?: string } }
-    )?.SourceCode?.scriptURL
-    if (scriptUrl) {
-      const match = scriptUrl.match(/^https?:\/\/([^:/]+)(?::\d+)?/)
-      const host = match?.[1]
-      if (host && host !== 'localhost' && host !== '127.0.0.1') {
-        return `http://${host}:8080/api/v1`
-      }
-    }
-  } catch {
-    // Bỏ qua và dùng IP dự phòng
+  const envApiUrl = process.env.EXPO_PUBLIC_API_URL?.trim()
+  if (envApiUrl) {
+    return envApiUrl.replace(/\/+$/, '')
   }
-  return 'http://192.168.2.11:8080/api/v1'
+
+  if (typeof __DEV__ !== 'undefined' && __DEV__) {
+    try {
+      const scriptUrl = (
+        NativeModules as { SourceCode?: { scriptURL?: string } }
+      )?.SourceCode?.scriptURL
+      if (scriptUrl) {
+        const match = scriptUrl.match(/^https?:\/\/([^:/]+)(?::\d+)?/)
+        const host = match?.[1]
+        if (host && host !== 'localhost' && host !== '127.0.0.1') {
+          return `http://${host}:8080/api/v1`
+        }
+      }
+    } catch {
+      // Bỏ qua và dùng URL dự phòng
+    }
+    return 'http://192.168.2.11:8080/api/v1'
+  }
+
+  return PRODUCTION_SERVER_URL
 }
 
 export const DEFAULT_SERVER_URL = detectDefaultServerUrl()

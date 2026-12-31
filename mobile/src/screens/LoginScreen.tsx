@@ -24,12 +24,20 @@ function formatNetworkError(err: unknown): string {
     raw.includes('Failed to fetch') ||
     raw.includes('Aborted')
   ) {
+    const defaultUrl = detectDefaultServerUrl()
+    if (defaultUrl.startsWith('https://')) {
+      return (
+        'Không kết nối được tới máy chủ (' +
+        defaultUrl +
+        ').\nHãy kiểm tra kết nối Internet (Wi-Fi/4G) trên điện thoại hoặc trạng thái VPS.'
+      )
+    }
     return (
       'Không kết nối được tới máy chủ Backend. Hãy kiểm tra:\n' +
       '1. Backend (Spring Boot / Docker) đang chạy trên máy tính.\n' +
       '2. Điện thoại và máy tính dùng chung mạng Wi-Fi (tắt 4G/VPN nếu cần).\n' +
       '3. Địa chỉ IP đúng (máy tính hiện tại: ' +
-      detectDefaultServerUrl() +
+      defaultUrl +
       ') và Firewall Windows cho phép cổng 8080.'
     )
   }
